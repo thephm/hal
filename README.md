@@ -1,8 +1,8 @@
 # HAL
 
-HAL knows everything going on in your projects.
+HAL knows everything about the people and the projects important to you.
 
-HAL is a people and project tracking app. It brings together:
+It brings together:
 
 - **People and organizations:** a relationship manager for the people you work with, the organizations they belong to, how they are related, their work history, skills and interests, and the follow-ups you owe them.
 - **Projects:** portfolio and delivery tracking built on that people data, with project rosters, milestones and tasks, Kanban boards, RAID items (risks, actions, issues, decisions), status reports, budgets, department and product impact, and a product catalogue.
