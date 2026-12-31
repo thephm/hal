@@ -1,0 +1,21 @@
+{
+  "name": "hal",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^6.0.2",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

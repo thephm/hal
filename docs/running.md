@@ -1,0 +1,46 @@
+# Running HAL
+
+HAL needs [Node.js](https://nodejs.org) 22.18 or newer. There is no build step and no database.
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:3000. Everyone you see is made up: with no notes folder set, HAL writes a few sample notes to a temporary folder and reads those.
+
+| Setting | What it does | Default |
+|---|---|---|
+| `HAL_NOTES` | The folder that holds `People` and `Follow-ups` | made-up people |
+| `HAL_HOST` | The address to listen on. `0.0.0.0` lets a phone on the same network open HAL | `127.0.0.1`, this computer only |
+| `PORT` | The port | `3000` |
+
+HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
+
+HAL only reads the notes. It re-reads them in the background, at most once a minute, when a page is opened.
+
+## What it reads
+
+People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<slug>/<Name>.md` for the person, with dated files such as `2026-12-31.md` beside it for conversations.
+
+- **Last talked** is the newest dated file, or `last_contact` if that is later.
+- **Losing touch** lists people past their limit: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
+- **Remember** is the first three bullets under `## Notes`.
+
+A follow-up is one file in `Follow-ups`. HAL can't create these yet.
+
+```
+---
+tags: [follow-up]
+people: [fiona-obrien]
+due: 2026-12-31
+---
+
+# Call about the pilot customer list
+```
+
+Adding a `done` date hides it.
+
+## Checking a change
+
+`npm test` runs the tests and `npm run check` checks the types.

@@ -1,0 +1,69 @@
+// Made-up people, written as real Markdown notes so the app reads them exactly
+// as it would read anyone's. Dates are relative to today, so the sample never goes stale.
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { stringify } from "yaml";
+import { addDays } from "./dates.ts";
+
+interface Sample {
+  first: string; last: string; title: string; city: string; tags: string[]; since: number; dept: string;
+  skills: string[]; interests?: string[]; birthday?: string; keepInTouch?: number;
+  talked: number; said: string; service: "call" | "chat" | "email";
+  notes?: string[]; event?: [daysAgo: number, what: string]; past?: string;
+  people: string[];
+}
+
+const PEOPLE: Sample[] = [
+  { first: "Marguerite", last: "Chen", title: "Director, Programs", city: "Ottawa", dept: "Executive", since: 2007, tags: ["blist", "my-manager"], skills: ["portfolio-management"], talked: 6, service: "call", said: "Went over the spring plan. Marguerite wants one page on each program before the board meets.", notes: ["Reads email before 7 in the morning and rarely after."], people: ["[[Fiona O'Brien]] #direct-report #strong", "[[Henry Whitlock]] #coworker #strong", "[[Priya Raman]] #direct-report #medium"] },
+  { first: "Desmond", last: "Okafor", title: "Project Manager", city: "Toronto", dept: "Project Office", since: 2008, tags: ["blist", "colleague"], skills: ["scheduling"], interests: ["cycling"], talked: 12, service: "chat", said: "The Elm Street permit is still with the city. Desmond will call them again on Friday.", people: ["[[Priya Raman]] #coworker #strong", "[[Marguerite Chen]] #manager #medium", "[[Amara Diallo]] #direct-report #medium"] },
+  { first: "Priya", last: "Raman", title: "Project Manager", city: "Ottawa", dept: "Project Office", since: 2009, tags: ["friend"], skills: ["facilitation"], birthday: "05-14", talked: 20, service: "call", said: "Priya is thinking about a course in Montréal this spring and asked who else has taken it.", past: "Consultant, [[Clavius Consulting]], [[Ottawa]], 2001 to 2005", people: ["[[Desmond Okafor]] #coworker #strong", "[[Amara Diallo]] #coworker #medium"] },
+  { first: "Luc", last: "Tremblay", title: "Network Engineer", city: "Montréal", dept: "Engineering", since: 2010, tags: ["friend"], skills: ["optical-networks"], interests: ["hockey", "cross-country skiing"], keepInTouch: 30, talked: 78, service: "chat", said: "Luc signed up for the long race again and wants company on the training weekends.", notes: ["Training for a ski marathon every winter. Ask how it's going."], people: ["[[Tomás Reyes]] #friend #very-strong", "[[Ingrid Solberg]] #direct-report #medium", "[[Walter Kowalski]] #neighbour #medium"] },
+  { first: "Ingrid", last: "Solberg", title: "Software Developer", city: "Halifax", dept: "Engineering", since: 2011, tags: ["friend"], skills: ["typescript", "php"], interests: ["sailing"], talked: 96, service: "call", said: "Ingrid was between two houses near the harbour and hoped to hear back within the week.", event: [96, "House hunting near the harbour"], people: ["[[Sofia Marchetti]] #friend #very-strong", "[[Luc Tremblay]] #manager #medium"] },
+  { first: "Tomás", last: "Reyes", title: "Test Lead", city: "Calgary", dept: "Engineering", since: 2012, tags: ["clist", "colleague"], skills: ["test-automation"], talked: 150, service: "email", said: "Sent over the checklist we used last year.", past: "Consultant, [[Clavius Consulting]], [[Calgary]], 2001 to 2005", people: ["[[Luc Tremblay]] #friend #very-strong"] },
+  { first: "Fiona", last: "O'Brien", title: "Product Manager", city: "Toronto", dept: "Marketing", since: 2013, tags: ["alist", "colleague"], skills: ["pricing", "customer-research"], interests: ["jazz"], birthday: "1981-10-02", talked: 9, service: "call", said: "Fiona has twelve customers who might join the pilot and wants help cutting the list to five. Her daughter starts university in the fall.", notes: ["Prefers a phone call to a long email thread.", "Her daughter Maeve is choosing a university."], event: [40, "Moved to a new place in the east end"], people: ["[[Sofia Marchetti]] #direct-report #strong", "[[Marguerite Chen]] #manager #strong", "[[Henry Whitlock]] #coworker #weak"] },
+  { first: "Walter", last: "Kowalski", title: "Operations Lead", city: "Winnipeg", dept: "Operations", since: 2014, tags: ["blist"], skills: ["incident-response"], interests: ["woodworking"], talked: 24, service: "chat", said: "The backup power units didn't arrive. Walter has a quote from a second supplier and wants a second opinion.", people: ["[[Luc Tremblay]] #neighbour #medium", "[[Marguerite Chen]] #manager #medium"] },
+  { first: "Amara", last: "Diallo", title: "Business Analyst", city: "Montréal", dept: "Project Office", since: 2015, tags: ["blist"], skills: ["process-mapping"], talked: 33, service: "email", said: "Amara shared the interview notes and asked for comments.", past: "Consultant, [[Clavius Consulting]], [[Montréal]], 2003 to 2005", people: ["[[Desmond Okafor]] #manager #medium", "[[Priya Raman]] #coworker #medium"] },
+  { first: "Henry", last: "Whitlock", title: "Vice President, Sales", city: "Vancouver", dept: "Sales", since: 2016, tags: ["blist"], skills: ["negotiation"], interests: ["sailing"], talked: 171, service: "call", said: "Henry offered to introduce two people in Victoria once the one-pager is ready.", people: ["[[Marguerite Chen]] #coworker #strong", "[[Fiona O'Brien]] #coworker #weak"] },
+  { first: "Sofia", last: "Marchetti", title: "Designer", city: "Toronto", dept: "Marketing", since: 2017, tags: ["friend"], skills: ["interaction-design"], interests: ["ceramics"], talked: 15, service: "chat", said: "Sofia has a show in the spring and will send the date.", people: ["[[Ingrid Solberg]] #friend #very-strong", "[[Fiona O'Brien]] #manager #strong"] },
+];
+
+const FOLLOW_UPS: [person: string, title: string, due: number][] = [
+  ["walter-kowalski", "Look over the power supplier quote", -3],
+  ["fiona-obrien", "Call about the pilot customer list", 0],
+  ["desmond-okafor", "Ask how the permit call went", 1],
+  ["henry-whitlock", "Send the one-pager", 3],
+  ["priya-raman", "Introduce Priya to someone who took the course", 4],
+  ["sofia-marchetti", "Get tickets for Sofia's show", 12],
+];
+
+const slugOf = (first: string, last: string) =>
+  `${first}-${last}`.normalize("NFD").replace(/[^a-zA-Z-]/g, "").toLowerCase();
+const note = (fields: object, body: string) => `---\n${stringify(fields)}---\n\n${body}\n`;
+const section = (heading: string, lines: string[]) =>
+  lines.length ? `\n\n## ${heading}\n\n${lines.map((line) => `- ${line}`).join("\n")}` : "";
+
+export async function writeSampleNotes(folder: string, today: string): Promise<void> {
+  await mkdir(join(folder, "Follow-ups"), { recursive: true });
+  await Promise.all(PEOPLE.map(async (p, i) => {
+    const slug = slugOf(p.first, p.last);
+    const own = join(folder, "People", slug);
+    await mkdir(own, { recursive: true });
+    const fields = {
+      tags: ["person", ...p.tags], first_name: p.first, last_name: p.last, slug, title: p.title, skills: p.skills,
+      ...(p.interests && { interests: p.interests }), ...(p.birthday && { birthday: p.birthday }),
+      ...(p.keepInTouch && { keep_in_touch: p.keepInTouch }),
+      // 555-01xx numbers and example.com are reserved for fiction.
+      mobile: `613-555-01${String(i + 10)}`, email: `${slug}@example.com`, city: p.city,
+    };
+    const body = `# ${p.first} ${p.last}`
+      + section("Life Events", p.event ? [`${addDays(today, -p.event[0])}: ${p.event[1]}`] : [])
+      + section("People", p.people)
+      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom, ${p.dept}]], ${p.since} to now #current`, ...(p.past ? [p.past] : [])])
+      + section("Notes", p.notes ?? []);
+    await writeFile(join(own, `${p.first} ${p.last}.md`), note(fields, body));
+    const date = addDays(today, -p.talked);
+    await writeFile(join(own, `${date}.md`), note({ tags: [p.service], people: [slug], date }, p.said));
+  }));
+  await Promise.all(FOLLOW_UPS.map(([person, title, due]) =>
+    writeFile(join(folder, "Follow-ups", `${title}.md`), note({ tags: ["follow-up"], people: [person], due: addDays(today, due) }, `# ${title}`))));
+}
