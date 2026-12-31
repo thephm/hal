@@ -1,44 +1,44 @@
 # HAL
 
-HAL knows everything about the people and the projects important to you.
+HAL tells you who to get back to, who you're losing touch with, and what to remember before you call.
 
-It brings together:
+It is a small, fast companion to a folder of Markdown notes about people, such as an Obsidian vault. The notes stay the source of truth. HAL reads them and gives you a quick screen on your phone.
 
-- **People and organizations:** a relationship manager for the people you work with, the organizations they belong to, how they are related, their work history, skills and interests, and the follow-ups you owe them.
-- **Projects:** portfolio and delivery tracking built on that people data, with project rosters, milestones and tasks, Kanban boards, RAID items (risks, actions, issues, decisions), status reports, budgets, department and product impact, and a product catalogue.
+## What it does
 
-HAL supports English and French.
+- **Today:** the follow-ups you owe, and the people you haven't talked to in a while.
+- **Person page:** what to know before a call, readable in ten seconds.
+- **Follow-ups:** something to do for someone, with a due date. HAL saves these as Markdown too.
+
+Search by skill, employer or city, and birthdays on Today, come second.
+
+## What it leaves out
+
+- **Editing profiles and exploring the network graph.** The notes app already does both well.
+- **Projects, boards, status reports, budgets and products.** They only make sense with a team using them.
+- **Roles, permissions and multiple languages.** HAL has one user.
 
 ## Stack
-
-HAL is being built as a modern TypeScript app, one feature area at a time.
 
 | Layer | Choice |
 |---|---|
 | Language | TypeScript, end to end |
-| Database | MongoDB Atlas |
-| Hosting | Render (web service plus cron jobs) |
-| Auth | Session auth with Argon2/bcrypt and Google sign-in |
-| Files and photos | Object storage |
+| Data | Markdown files with YAML frontmatter, no database |
+| Hosting | Your own computer, opened from your phone. Real notes never go to a public host. |
 
-Build order:
+## Build order
 
-1. Auth and users
-2. People and organizations (read-only)
-3. Projects list and dashboard
-4. Roster
-5. Board and items
-6. Milestones and tasks
-7. Status reports
-8. Budgets and imports
-9. Impacts and products
-10. Relationships, follow-ups and interests
-11. Exports
+1. Today and the person page, with made-up people
+2. Speed check on a phone: open in under 3 seconds
+3. Read a real notes folder on your own computer
+4. Follow-ups saved as Markdown
+5. Two-week trial: carry on only if it gets used on at least 10 of the 14 days
+6. Search and birthdays
 
 ## Docs
 
-- [HAL specification](docs/HAL-spec.md): roles, authorization rules, the data model, screens, business rules, integrations, and migration notes for the new stack.
+- [HAL specification](docs/HAL-spec.md): how the earlier, much larger HAL worked. It is kept for reference and is not the plan. Its migration notes for MongoDB and Render no longer apply.
 
 ## Secrets
 
-No credentials belong in this repo. Configuration such as database connection strings and OAuth client secrets goes in environment variables (on Render, and in a local `.env` file that is git-ignored).
+No credentials and no real people's data belong in this repo. Configuration goes in environment variables, in a local `.env` file that is git-ignored.
