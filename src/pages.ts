@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { losingTouch } from "./touch.ts";
+import { MAX_TITLE } from "./follow-ups.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
 const ICON = "data:image/svg+xml," + encodeURIComponent(
@@ -41,19 +42,34 @@ function dueClass(due: string, today: string): string {
   return days < 0 ? "late" : days < 2 ? "soon" : "";
 }
 
-function followUpRow(followUp: FollowUp, notes: Notes, today: string): Html {
+const dueTag = (followUp: FollowUp, today: string) =>
+  html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
+
+const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
+const tick = (followUp: FollowUp, from: string) =>
+  html`<form method="post" action="${followUpUrl(followUp.id, "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="Mark done: ${followUp.title}"><span></span></button></form>`;
+
+/** Shown after ticking something off, in case it was a slip of the thumb. */
+function undoBar(notes: Notes, id: string | undefined, from: string): Html | undefined {
+  const followUp = notes.followUps.find((f) => f.done && f.id === id);
+  return followUp && html`<form class="undo" method="post" action="${followUpUrl(followUp.id, "undo")}" role="status"><input type="hidden" name="from" value="${from}"><span>Done: ${followUp.title}</span><button>Undo</button></form>`;
+}
+
+function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
-  const words = html`<span><span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span></span><span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
-  return html`<li>${person ? html`<a class="row" href="${personUrl(person.slug)}">${words}</a>` : html`<div class="row">${words}</div>`}</li>`;
+  const words = html`<span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span>`;
+  return html`<li><div class="row">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
 /** `day` is 0 to 6 days from today, or undefined for everything waiting. */
-export function todayPage(notes: Notes, today: string, day?: number): string {
+export function todayPage(notes: Notes, today: string, day?: number, justDone?: string): string {
+  const open = notes.followUps.filter((f) => !f.done);
+  const from = day === undefined ? "/" : `/?day=${day}`;
   // Anything late still has to be done today, so it counts under today.
   const slot = (followUp: FollowUp) => Math.max(0, daysBetween(today, followUp.due));
   const week = Array.from({ length: 7 }, (_, n) => {
     const date = addDays(today, n);
-    const count = notes.followUps.filter((f) => slot(f) === n).length;
+    const count = open.filter((f) => slot(f) === n).length;
     return html`<a href="${day === n ? "/" : `/?day=${n}`}" ${day === n && html`aria-current="true"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
@@ -63,15 +79,16 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
     return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today)}</span></a></li>`;
   });
 
-  const waiting = notes.followUps.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
-  const later = day === undefined ? notes.followUps.filter((f) => slot(f) >= 7).slice(0, 5) : [];
+  const waiting = open.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
+  const later = day === undefined ? open.filter((f) => slot(f) >= 7).slice(0, 5) : [];
   const heading = day === undefined ? "Waiting on you" : day === 0 ? "Due today" : `Due ${format(addDays(today, day), { weekday: "long" })}`;
 
   return page("HAL", html`<h1>Today</h1>
+${undoBar(notes, justDone, from)}
 <nav class="week" aria-label="This week">${week}</nav>
 ${tiles.length > 0 && html`<section><h2>Losing touch</h2><ul class="touch">${tiles}</ul></section>`}
-<div class="columns"><section class="panel"><h2>${heading}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
-${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today))}</ul></section>`}</div>`);
+<div class="columns"><section class="panel"><h2>${heading}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
+${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
 }
 
 const sentence = (words: string[]) => {
@@ -85,14 +102,16 @@ function birthdayText(birthday: string): string {
   return monthDay && isDate(`2000-${monthDay}`) ? format(`2000-${monthDay}`, { month: "long", day: "numeric" }) : "";
 }
 
-export function personPage(person: Person, notes: Notes, today: string, lastConversation: string): string {
-  const followUps = notes.followUps.filter((f) => f.person === person.slug);
+export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, justDone?: string): string {
+  const from = personUrl(person.slug);
+  const followUps = notes.followUps.filter((f) => !f.done && f.person === person.slug);
   const next = followUps[0];
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
   const email = /^[^\s@]+@[^\s@]+$/.test(person.email) ? person.email : "";
   const actions = [
     dial && html`<a href="tel:${dial}">Call</a><a href="sms:${dial}">Text</a>`,
     email && html`<a href="mailto:${encodeURIComponent(email).replace("%40", "@")}">Email</a>`,
+    html`<a href="${from}/follow-up">Follow up</a>`,
   ].filter(Boolean) as Html[];
   const facts: [string, string][] = [
     ["Last talked", person.lastContact ? agoText(person.lastContact, today) : "No record"],
@@ -112,12 +131,13 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 
   return page(person.name, html`<a class="back" href="/">Back to Today</a>
 <header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
-${actions.length > 0 && html`<div class="actions">${actions}</div>`}
+${undoBar(notes, justDone, from)}
+<div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${person.notes.length > 0 && html`<section class="panel"><p class="s">Remember</p>${person.notes.slice(0, 3).map((note) => html`<p class="big">${note}</p>`)}</section>`}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
-${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row"><span class="t">${f.title}</span><span class="tag ${dueClass(f.due, today)}">${dueText(f.due, today)}</span></div></li>`)}</ul></section>`}
+${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links.map((link) => {
     const inside = html`${face(link.name)}<span class="t">${link.name}</span>${link.closeness ? html`<span class="bar"><span style="width:${link.closeness}%"></span></span>` : html`<span></span>`}<span class="s">${link.role}</span>`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
@@ -126,6 +146,23 @@ ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links
 ${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((p) => html`<li><div class="row"><span><span class="t">${p.title}</span><span class="s">${p.where}</span></span><span class="tag">${p.when}</span></div></li>`)}</ul></section>`}
 ${known(about).length > 0 && html`<section class="panel"><h2>About</h2><ul>${known(about).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
+}
+
+export interface Draft { title: string; when: string; date: string; problem?: string }
+
+export function followUpPage(person: Person, today: string, draft?: Draft): string {
+  const url = personUrl(person.slug);
+  const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
+  const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
+  return page(`Follow up with ${person.name}`, html`<a class="back" href="${url}">Back to ${person.first}</a>
+<h1>Follow up with ${person.first}</h1>
+<form class="panel stack" method="post" action="${url}/follow-up">
+${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
+<label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
+<fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
+<label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
+<button class="save">Save follow-up</button>
+</form>`);
 }
 
 export const notFoundPage = (): string =>

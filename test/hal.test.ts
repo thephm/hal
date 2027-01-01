@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
+import { fileNameFor, withDone } from "../src/follow-ups.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { createApp } from "../src/server.ts";
@@ -41,14 +42,20 @@ after(async () => {
   await rm(folder, { recursive: true });
 });
 
-function get(path: string, headers: Record<string, string> = {}, method = "GET") {
+function get(path: string, headers: Record<string, string> = {}, method = "GET", send = "") {
   return new Promise<{ status: number; body: string; headers: NodeJS.Dict<string | string[]> }>((resolve, reject) => {
     request({ port: (app.address() as AddressInfo).port, host: "127.0.0.1", path, headers, method }, (response) => {
       let body = "";
       response.setEncoding("utf8").on("data", (chunk) => (body += chunk)).on("end", () => resolve({ status: response.statusCode!, body, headers: response.headers }));
-    }).on("error", reject).end();
+    }).on("error", reject).end(send);
   });
 }
+
+const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = {}) => {
+  const host = `127.0.0.1:${(app.address() as AddressInfo).port}`;
+  return get(path, { host, origin: `http://${host}`, ...headers }, "POST", new URLSearchParams(fields).toString());
+};
+const followUpFiles = () => readdir(join(folder, "Follow-ups"));
 
 test("dates", () => {
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
@@ -91,13 +98,13 @@ slug: bikini-bottom\r
   assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993" }]);
 });
 
-test("ignores notes that aren't people and follow-ups that are done or have no date", () => {
+test("ignores notes that aren't people and follow-ups without a date", () => {
   assert.equal(parsePerson("---\ntags: [place]\n---\n", "Paris.md"), undefined);
   assert.equal(parsePerson("no frontmatter", "x.md"), undefined);
   assert.deepEqual(parseNote("---\n- a\n---\nhi"), { fields: {}, body: "hi" });
   const followUp = (extra: string) => parseFollowUp(`---\npeople: [a]\n${extra}\n---\n# Call [[A]]`, "f.md");
-  assert.deepEqual(followUp("due: 2026-12-31"), { title: "Call A", person: "a", due: TODAY });
-  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30"), undefined);
+  assert.deepEqual(followUp("due: 2026-12-31"), { id: "f", title: "Call A", person: "a", due: TODAY, done: false });
+  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30")?.done, true);
   assert.equal(followUp("due: soon"), undefined);
 });
 
@@ -155,10 +162,64 @@ test("note contents are never treated as HTML", async () => {
 
 test("answers only what it should", async () => {
   for (const path of ["/person/nobody", "/person/%E0%A4%A", "/person/..%2F..%2Fetc", "/nope"]) assert.equal((await get(path)).status, 404, path);
-  assert.equal((await get("/", {}, "POST")).status, 405);
+  assert.equal((await get("/", {}, "PUT")).status, 405);
   assert.equal((await get("/", { host: "evil.example" })).status, 421);
   assert.equal((await get("/", { host: "192.168.1.20:3000" })).status, 200);
   const font = await get("/fonts/400.woff2");
   assert.equal(font.status, 200);
   assert.match(String(font.headers["cache-control"]), /immutable/);
+});
+
+test("file names are safe, and ticking off changes only the done line", () => {
+  assert.equal(fileNameFor(TODAY, "../a\\b: what? [[x]] #y..."), `${TODAY} .. a b what x y`);
+  assert.equal(fileNameFor(TODAY, "???"), TODAY);
+  const note = "---\r\ntags: [follow-up] # mine\r\ndone:\r\ndue: 2026-12-31\r\n---\r\n\r\n# Call\r\ndone: not this\r\n";
+  const done = withDone(note, TODAY);
+  assert.equal(done, note.replace("done:\r\n", "").replace("2026-12-31\r\n---", "2026-12-31\r\ndone: 2026-12-31\r\n---"));
+  assert.equal(withDone(done, undefined), note.replace("done:\r\n", ""));
+  assert.throws(() => withDone("no frontmatter", TODAY));
+});
+
+test("a follow-up can be added, ticked off and brought back", async () => {
+  const before = (await followUpFiles()).length;
+  const fields = { title: "Lunch: <b>catch up</b>", when: "2027-01-01", date: "" };
+  const added = await post("/person/luc-tremblay/follow-up", fields);
+  assert.equal(added.status, 303);
+  assert.equal(added.headers.location, "/person/luc-tremblay");
+  await post("/person/luc-tremblay/follow-up", fields);
+  assert.equal((await followUpFiles()).length, before + 1, "a double tap saves one");
+
+  const id = "2027-01-01 Lunch b catch up b";
+  const path = join(folder, "Follow-ups", `${id}.md`);
+  const original = await readFile(path, "utf8");
+  assert.match((await get("/")).body, /Lunch: &#60;b&#62;catch up/);
+
+  const done = await post(`/follow-ups/${encodeURIComponent(id)}/done`, { from: "/?day=1" });
+  assert.equal(done.headers.location, `/?day=1&done=${encodeURIComponent(id)}`);
+  const after = (await get(String(done.headers.location))).body;
+  assert.match(after, /Done: Lunch/);
+  assert.doesNotMatch(after, /Mark done: Lunch/);
+  assert.match(await readFile(path, "utf8"), /\ndone: 2026-12-31\n---/);
+
+  const undone = await post(`/follow-ups/${encodeURIComponent(id)}/undo`, { from: "https://evil.example" });
+  assert.equal(undone.headers.location, "/");
+  assert.match((await get("/")).body, /Mark done: Lunch/);
+  assert.equal(await readFile(path, "utf8"), original);
+  assert.ok((await followUpFiles()).every((name) => name.endsWith(".md")), "no drafts left behind");
+});
+
+test("bad or foreign forms change nothing", async () => {
+  const before = await followUpFiles();
+  const url = "/person/luc-tremblay/follow-up";
+  const good = { title: "x", when: TODAY };
+  for (const fields of [{ title: " ", when: TODAY }, { title: "x", when: "2026-12-30" }, { title: "x" }, { title: "x".repeat(201), when: TODAY }] as Record<string, string>[]) {
+    const { status, body } = await post(url, fields);
+    assert.equal(status, 400);
+    assert.match(body, /role="alert"/);
+  }
+  for (const origin of ["http://evil.example", "null", ""]) assert.equal((await post(url, good, { origin })).status, 403, origin);
+  assert.equal((await post(url, { ...good, title: "x".repeat(9000) })).status, 413);
+  assert.equal((await post("/follow-ups/..%2FPeople%2Ffiona-obrien%2FFiona%20O'Brien/done", {})).status, 404);
+  assert.equal((await post("/person/nobody/follow-up", good)).status, 404);
+  assert.deepEqual(await followUpFiles(), before);
 });

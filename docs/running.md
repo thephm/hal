@@ -17,7 +17,7 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL only reads the notes. It re-reads them in the background, at most once a minute, when a page is opened.
+HAL never changes a person's notes. Adding or ticking off a follow-up writes only to the `Follow-ups` folder. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 ## What it reads
 
@@ -27,7 +27,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Losing touch** lists people past their limit: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
 - **Remember** is the first three bullets under `## Notes`.
 
-A follow-up is one file in `Follow-ups`. HAL can't create these yet.
+A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.
 
 ```
 ---
@@ -39,7 +39,7 @@ due: 2026-12-31
 # Call about the pilot customer list
 ```
 
-Adding a `done` date hides it.
+Ticking it off adds a `done` date, which hides it. Undo takes the date away again. Nothing is ever deleted.
 
 ## Checking a change
 

@@ -6,9 +6,10 @@ import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { localToday } from "./dates.ts";
-import { type Notes, readLastConversation, readNotes } from "./notes.ts";
-import { notFoundPage, personPage, todayPage } from "./pages.ts";
+import { isDate, localToday } from "./dates.ts";
+import { addFollowUp, MAX_TITLE, setDone } from "./follow-ups.ts";
+import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
+import { type Draft, followUpPage, notFoundPage, personPage, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -17,8 +18,9 @@ const FONTS = new Map(["400", "500", "600"].map((weight) =>
   [`/fonts/${weight}.woff2`, readFileSync(require.resolve(`@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-${weight}-normal.woff2`))]));
 
 const HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  // Not "no-referrer": that would also blank the Origin header that sameOrigin needs.
+  "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -28,17 +30,46 @@ function knownHost(host = ""): boolean {
   return name === "localhost" || isIP(name) !== 0;
 }
 
+/** Only HAL's own pages may change anything, never a form on some other website. */
+function sameOrigin(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  return origin !== undefined && URL.canParse(origin) && new URL(origin).host === request.headers.host;
+}
+
+async function readForm(request: IncomingMessage): Promise<URLSearchParams | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > 8192) return undefined;
+    chunks.push(chunk);
+  }
+  return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+}
+
 export async function createApp(folder: string, today: () => string = localToday): Promise<Server> {
   let notes: Notes = await readNotes(folder, today());
   let readAt = Date.now();
   let reading = false;
+  let writes: Promise<void> = Promise.resolve();
+
+  /** Changes run one at a time, and each ends by reading the follow-ups back from disk. */
+  const change = (work: () => Promise<void>): Promise<void> => {
+    const result = writes.then(work).finally(async () => { notes.followUps = await readFollowUps(folder); });
+    writes = result.catch(() => {});
+    return result;
+  };
 
   /** Answers come from memory at once; a stale copy is re-read in the background for next time. */
   const refresh = () => {
     if (reading || Date.now() - readAt < REREAD_AFTER) return;
     reading = true;
     readNotes(folder, today())
-      .then((fresh) => { notes = fresh; })
+      .then((fresh) => {
+        notes = fresh;
+        // Something may have been ticked off while this was reading.
+        return change(async () => {});
+      })
       .catch((error: unknown) => console.error("Could not re-read the notes:", error))
       .finally(() => { reading = false; readAt = Date.now(); });
   };
@@ -54,23 +85,62 @@ export async function createApp(folder: string, today: () => string = localToday
     }).end(zip ? gzipSync(body) : body);
   };
 
+  const post = async (request: IncomingMessage, response: ServerResponse) => {
+    if (!sameOrigin(request)) return void response.writeHead(403, HEADERS).end();
+    const form = await readForm(request);
+    if (!form) return void response.writeHead(413, { ...HEADERS, Connection: "close" }).end();
+    const field = (name: string) => (form.get(name) ?? "").replace(/\s+/g, " ").trim();
+    const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
+    const path = request.url ?? "/";
+
+    const slug = /^\/person\/([^/]+)\/follow-up$/.exec(path)?.[1];
+    const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
+    if (person) {
+      const draft: Draft = { title: field("title"), when: field("when"), date: field("date") };
+      const due = draft.date || draft.when;
+      const problem = !draft.title ? "Say what needs doing."
+        : draft.title.length > MAX_TITLE ? `Keep it under ${MAX_TITLE} characters.`
+        : !isDate(due) || due < today() ? "Pick today or a later day."
+        : undefined;
+      if (problem) return send(request, response, 400, followUpPage(person, today(), { ...draft, problem }));
+      await change(async () => {
+        // A double tap sends the form twice; save it once.
+        const twin = notes.followUps.some((f) => !f.done && f.person === person.slug && f.due === due && f.title === plain(draft.title));
+        if (!twin) await addFollowUp(folder, person.slug, draft.title, due);
+      });
+      return goTo(`/person/${encodeURIComponent(person.slug)}`);
+    }
+
+    const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
+    // Only a follow-up that HAL has read can be changed, so the address can't point at another file.
+    const followUp = encoded ? notes.followUps.find((f) => f.id === safeDecode(encoded)) : undefined;
+    if (!followUp) return send(request, response, 404, notFoundPage());
+    await change(() => setDone(folder, followUp.id, what === "done" ? today() : undefined));
+    const from = /^\/(?:\?day=[0-6]|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    goTo(what === "done" ? `${from}${from.includes("?") ? "&" : "?"}done=${encodeURIComponent(followUp.id)}` : from);
+  };
+
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
     if (!knownHost(request.headers.host)) return void response.writeHead(421, HEADERS).end();
-    if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405, { ...HEADERS, Allow: "GET, HEAD" }).end();
+    if (request.method === "POST") return post(request, response);
+    if (request.method !== "GET" && request.method !== "HEAD") return void response.writeHead(405, { ...HEADERS, Allow: "GET, HEAD, POST" }).end();
     const [path = "/", query = ""] = (request.url ?? "/").split("?", 2);
     const font = FONTS.get(path);
     if (font) {
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" }).end(font);
     }
     refresh();
+    const search = new URLSearchParams(query);
+    const justDone = search.get("done") ?? undefined;
     if (path === "/") {
-      const day = /^[0-6]$/.exec(new URLSearchParams(query).get("day") ?? "")?.[0];
-      return send(request, response, 200, todayPage(notes, today(), day === undefined ? undefined : Number(day)));
+      const day = /^[0-6]$/.exec(search.get("day") ?? "")?.[0];
+      return send(request, response, 200, todayPage(notes, today(), day === undefined ? undefined : Number(day), justDone));
     }
-    const slug = /^\/person\/([^/]+)$/.exec(path)?.[1];
+    const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
     if (!person) return send(request, response, 404, notFoundPage());
-    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person)));
+    if (form) return send(request, response, 200, followUpPage(person, today()));
+    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), justDone));
   };
 
   return createServer((request, response) => {

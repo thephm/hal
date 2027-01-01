@@ -2,7 +2,7 @@
 //   People/<slug>/<Name>.md              the person
 //   People/<slug>/YYYY-MM-DD[ - x].md    one conversation
 //   Follow-ups/*.md                      something to do for someone
-// Nothing here writes to the folder.
+// Nothing here writes to the folder; follow-ups.ts does that.
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseDocument } from "yaml";
@@ -33,7 +33,8 @@ export interface Person {
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
-export interface FollowUp { title: string; person: string; due: string }
+/** `id` is the file's name without .md; `done` is set once it is ticked off. */
+export interface FollowUp { id: string; title: string; person: string; due: string; done: boolean }
 export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
 
 const CONVERSATION = /^(\d{4}-\d{2}-\d{2})(?:\s-\s.*)?\.md$/;
@@ -134,9 +135,10 @@ export function parseFollowUp(text: string, fileName: string): FollowUp | undefi
   const { fields, body } = parseNote(text);
   const due = one(fields.due);
   const person = many(fields.people)[0];
-  if (fields.done || !person || !isDate(due)) return undefined;
+  if (!person || !isDate(due)) return undefined;
   const heading = /^# (.+)$/m.exec(body)?.[1];
-  return { title: plain(heading ?? basename(fileName, ".md")), person, due };
+  const id = basename(fileName, ".md");
+  return { id, title: plain(heading ?? id) || id, person, due, done: Boolean(fields.done) };
 }
 
 /** The opening words of a conversation, for the person's page. */
@@ -162,21 +164,32 @@ async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<vo
   await Promise.all(Array.from({ length: 32 }, async () => { for (const item of queue) await work(item); }));
 }
 
+/** One unreadable note is listed as skipped; it never takes the app down. */
+async function readText(path: string, skipped: string[], use: (text: string) => void): Promise<void> {
+  try {
+    use(await readFile(path, "utf8"));
+  } catch {
+    skipped.push(path);
+  }
+}
+
+export async function readFollowUps(folder: string, skipped: string[] = []): Promise<FollowUp[]> {
+  const path = join(folder, "Follow-ups");
+  const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md"));
+  const followUps: FollowUp[] = [];
+  await each(files, (file) => readText(join(path, file.name), skipped, (text) => {
+    const followUp = parseFollowUp(text, file.name);
+    if (followUp) followUps.push(followUp);
+  }));
+  return followUps.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+}
+
 export async function readNotes(folder: string, today: string): Promise<Notes> {
   const notes: Notes = { people: new Map(), followUps: [], skipped: [] };
   const peopleFolder = join(folder, "People");
   const entries = await list(peopleFolder);
   if (!entries.length) throw new Error(`No people found in ${peopleFolder}`);
   const found: { path: string; person: Person }[] = [];
-
-  /** One unreadable note is listed as skipped; it never takes the app down. */
-  const read = async (path: string, use: (text: string) => void) => {
-    try {
-      use(await readFile(path, "utf8"));
-    } catch {
-      notes.skipped.push(path);
-    }
-  };
 
   await each(entries.filter((entry) => entry.isDirectory()), async (entry) => {
     const path = join(peopleFolder, entry.name);
@@ -185,7 +198,7 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
       .filter((file) => { const date = CONVERSATION.exec(file)?.[1]; return date && isDate(date) && date <= today; })
       .sort().at(-1);
     for (const file of files.filter((name) => !CONVERSATION.test(name))) {
-      await read(join(path, file), (text) => {
+      await readText(join(path, file), notes.skipped, (text) => {
         const person = parsePerson(text, file);
         if (!person) return;
         // Folders such as People/others hold many people, so dated files count only in a person's own folder.
@@ -219,12 +232,6 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
     }
   }
 
-  const followUpFolder = join(folder, "Follow-ups");
-  const files = (await list(followUpFolder)).filter((file) => file.isFile() && file.name.endsWith(".md"));
-  await each(files, (file) => read(join(followUpFolder, file.name), (text) => {
-    const followUp = parseFollowUp(text, file.name);
-    if (followUp) notes.followUps.push(followUp);
-  }));
-  notes.followUps.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+  notes.followUps = await readFollowUps(folder, notes.skipped);
   return notes;
 }
