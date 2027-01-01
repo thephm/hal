@@ -73,6 +73,20 @@ legend{padding:0 0 6px;font-weight:500}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--blue);color:var(--ground);font-weight:600}
 .save{min-height:48px;border-radius:6px;background:var(--blue);color:var(--ground);font-weight:600}
+.lists{position:relative}
+/* The ? sits beside the heading, and its answer opens below the letters so they stay put. */
+summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--blue)}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";position:absolute;width:24px;height:24px;border:2px solid currentColor;border-radius:50%}
+summary:focus-visible{outline:3px solid var(--soon);outline-offset:-2px;border-radius:6px}
+.lists ul{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.lists li{display:flex;gap:12px;padding:5px 0}
+.lists li b{flex:none;width:14px;font-weight:600;color:var(--blue)}
+.lists details p{padding-top:6px}
+.letters{display:flex;gap:6px;padding:8px 0}
+.letters form{flex:1 1 0}
+.letters button{width:100%;min-height:44px;border-radius:6px;background:var(--raised);font-weight:600}
+.letters [aria-pressed=true]{background:var(--blue);color:var(--ground)}
 .big{font-size:17px}
 .big+.big{padding-top:8px}
 .tie{display:flex;gap:12px;align-items:center;min-height:56px}

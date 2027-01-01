@@ -17,7 +17,7 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL never changes a person's notes. Adding or ticking off a follow-up writes only to the `Follow-ups` folder. It re-reads everything in the background, at most once a minute, when a page is opened.
+HAL writes two things: files in the `Follow-ups` folder, and the `alist` to `flist` tag in a person's note when you move them to another list. It changes nothing else in the note, and refuses if it can't be sure of that. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 ## What it reads
 

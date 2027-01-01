@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDone } from "../src/follow-ups.ts";
+import { fileNameFor, withDone, withList } from "../src/write.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
@@ -246,4 +246,44 @@ test("Losing touch lists everyone up to a limit, and says how many there are", (
   const body = todayPage({ people, followUps: [], skipped: [] }, TODAY);
   assert.equal(body.match(/class="tile"/g)?.length, 30);
   assert.match(body, /30 of 40/);
+});
+
+test("changing a list touches only that tag", () => {
+  const wrap = (tags: string, nl = "\n") => ["---", "first_name: A", ...tags.split("\n"), "birthday: 05-14 # keep", "---", "", "#alist is not a tag here", ""].join(nl);
+  const block = "tags:\n  - person\n  - blist\n  - friend";
+  const cases: [string, string | undefined, string][] = [
+    [block, "alist", "tags:\n  - person\n  - alist\n  - friend"],
+    [block, undefined, "tags:\n  - person\n  - friend"],
+    ["tags:\n- person\n- friend", "clist", "tags:\n- person\n- friend\n- clist"],
+    ["tags: [person, blist, friend]", "flist", "tags: [person, flist, friend]"],
+    ["tags: [person, blist, friend]", undefined, "tags: [person, friend]"],
+    ["tags: [alist, blist, person]", undefined, "tags: [person]"],
+    ["tags: [person, alist, friend, blist]", "clist", "tags: [person, clist, friend]"],
+    ["tags: [person]", "alist", "tags: [person, alist]"],
+    ["tags: person, blist", "alist", "tags: person, alist"],
+    ["tags: [person, \"#blist\"]", "alist", "tags: [person, alist]"],
+  ];
+  for (const [from, list, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withList(wrap(from, nl), list), wrap(to, nl), `${from} to ${list}`);
+  // The tags may also be the last field.
+  assert.equal(withList("---\na: 1\ntags:\n  - person\n  - blist\n---\nhi", undefined), "---\na: 1\ntags:\n  - person\n---\nhi");
+  assert.equal(withList("---\ntags:\n  - person\n---\nhi", "alist"), "---\ntags:\n  - person\n  - alist\n---\nhi");
+  assert.throws(() => withList("---\na: 1\n---\n", "alist"));
+});
+
+test("someone can be moved between lists, and off Losing touch", async () => {
+  const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
+  const original = await readFile(path, "utf8");
+  assert.match((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
+  const moved = await post("/person/henry-whitlock/list", { list: "flist" });
+  assert.equal(moved.headers.location, "/person/henry-whitlock");
+  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
+  assert.doesNotMatch((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
+  await post("/person/henry-whitlock/list", { list: "" });
+  assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
+  assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
+  assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
+  await post("/person/henry-whitlock/list", { list: "blist" });
+  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md")), []);
 });

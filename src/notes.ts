@@ -2,7 +2,7 @@
 //   People/<slug>/<Name>.md              the person
 //   People/<slug>/YYYY-MM-DD[ - x].md    one conversation
 //   Follow-ups/*.md                      something to do for someone
-// Nothing here writes to the folder; follow-ups.ts does that.
+// Nothing here writes to the folder; write.ts does that.
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseDocument } from "yaml";
@@ -12,6 +12,8 @@ export interface Link { name: string; slug?: string; role: string; closeness?: n
 export interface Position { title: string; where: string; when: string }
 export interface Person {
   slug: string;
+  /** The note this was read from. */
+  path: string;
   name: string;
   first: string;
   tags: string[];
@@ -110,6 +112,7 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
   const keepInTouch = Number(one(fields.keep_in_touch));
   const lastContact = one(fields.last_contact);
   return {
+    path: fileName,
     slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
     name,
     first: one(fields.first_name) || name.split(" ")[0]!,
@@ -189,7 +192,7 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
   const peopleFolder = join(folder, "People");
   const entries = await list(peopleFolder);
   if (!entries.length) throw new Error(`No people found in ${peopleFolder}`);
-  const found: { path: string; person: Person }[] = [];
+  const found: Person[] = [];
 
   await each(entries.filter((entry) => entry.isDirectory()), async (entry) => {
     const path = join(peopleFolder, entry.name);
@@ -201,22 +204,23 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
       await readText(join(path, file), notes.skipped, (text) => {
         const person = parsePerson(text, file);
         if (!person) return;
+        person.path = join(path, file);
         // Folders such as People/others hold many people, so dated files count only in a person's own folder.
         if (newest && person.slug === entry.name) {
           const date = newest.slice(0, 10);
           person.lastFile = join(path, newest);
           if (!person.lastContact || date > person.lastContact) person.lastContact = date;
         }
-        found.push({ path: join(path, file), person });
+        found.push(person);
       });
     }
   });
 
   found.sort((a, b) => a.path.localeCompare(b.path));
   const byName = new Map<string, string>();
-  for (const { path, person } of found) {
+  for (const person of found) {
     if (notes.people.has(person.slug)) {
-      notes.skipped.push(path);
+      notes.skipped.push(person.path);
       continue;
     }
     notes.people.set(person.slug, person);

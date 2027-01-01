@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
-import { losingTouch } from "./touch.ts";
-import { MAX_TITLE } from "./follow-ups.ts";
+import { LISTS } from "./lists.ts";
+import { BY_TAG, losingTouch } from "./touch.ts";
+import { MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
 const ICON = "data:image/svg+xml," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 54"><rect width="54" height="54" rx="12" fill="#0d1920"/><circle cx="27" cy="27" r="16" fill="none" stroke="#2c434f" stroke-width="6"/><path d="M27 11a16 16 0 1 1-16 16" fill="none" stroke="#8fd3ff" stroke-width="6"/></svg>`);
 
-// Ticking something off swaps the page in place, so it doesn't jump to the top or
+// Ticking something off or changing a list swaps the page in place, so it doesn't jump to the top or
 // fill up the Back button. The swiped rows keep their place, and a chosen day is
 // always in view. Without this script the same links and forms still work.
 const SCRIPT = `{
@@ -27,17 +28,18 @@ addEventListener("click", (e) => {
 });
 addEventListener("submit", async (e) => {
   const form = e.target;
-  if (!form.matches(".tick")) return;
+  if (!form.matches(".swap")) return;
   e.preventDefault();
-  const n = [...document.querySelectorAll(".tick")].indexOf(form);
+  const n = [...document.querySelectorAll(".swap")].indexOf(form);
   try {
     const answer = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
     if (!answer.ok) throw 0;
     const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
-    const at = places();
+    const at = places(), open = $("details")?.open;
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
-    document.querySelectorAll(".tick button")[n]?.focus({ preventScroll: true });
+    if (open) $("details").open = true;
+    document.querySelectorAll(".swap button")[n]?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
 }`;
@@ -84,7 +86,7 @@ const dueTag = (followUp: FollowUp, today: string) => followUp.done
 
 const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
 const tick = (followUp: FollowUp, from: string) =>
-  html`<form class="tick" method="post" action="${followUpUrl(followUp.id, followUp.done ? "undo" : "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
+  html`<form class="swap" method="post" action="${followUpUrl(followUp.id, followUp.done ? "undo" : "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
 
 /** Finished ones stay in place, crossed out, until the day is over. */
 const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !f.done || f.done === today);
@@ -134,6 +136,17 @@ ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Los
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
 }
 
+/** The buttons that move someone between lists; tapping the one they're on takes them off it. */
+function listPanel(person: Person): Html {
+  const current = LISTS.find((list) => person.tags.includes(list.tag));
+  const limit = (tag: string) => BY_TAG.find(([name]) => name === tag)?.[1];
+  return html`<section class="panel lists"><h2>Your list</h2>
+<div class="letters">${LISTS.map((list) => html`<form class="swap" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
+<p class="s">${current?.meaning ?? "Not on a list yet."}</p>
+<details><summary aria-label="What do the letters mean?">?</summary><ul>${LISTS.map((list) => html`<li><b>${list.letter}</b>${list.meaning}</li>`)}</ul>
+<p class="s">Losing touch lists your A people after ${limit("alist")} days and your B people after ${limit("blist")}. It never lists anyone on F.</p></details></section>`;
+}
+
 const sentence = (words: string[]) => {
   const text = words.map((word) => word.replace(/-/g, " ")).join(", ");
   return text && text[0]!.toUpperCase() + text.slice(1);
@@ -177,6 +190,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 <header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
+${listPanel(person)}
 ${person.notes.length > 0 && html`<section class="panel"><p class="s">Remember</p>${person.notes.slice(0, 3).map((note) => html`<p class="big">${note}</p>`)}</section>`}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">

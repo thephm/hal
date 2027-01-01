@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDate, localToday } from "./dates.ts";
-import { addFollowUp, MAX_TITLE, setDone } from "./follow-ups.ts";
+import { isList } from "./lists.ts";
+import { addFollowUp, MAX_TITLE, setDone, setList } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
 import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
@@ -51,11 +52,15 @@ export async function createApp(folder: string, today: () => string = localToday
   let notes: Notes = await readNotes(folder, today());
   let readAt = Date.now();
   let reading = false;
+  let edits = 0;
   let writes: Promise<void> = Promise.resolve();
 
   /** Changes run one at a time, and each ends by reading the follow-ups back from disk. */
   const change = (work: () => Promise<void>): Promise<void> => {
-    const result = writes.then(work).finally(async () => { notes.followUps = await readFollowUps(folder); });
+    const result = writes.then(() => { edits++; return work(); }).finally(async () => {
+      edits++;
+      notes.followUps = await readFollowUps(folder);
+    });
     writes = result.catch(() => {});
     return result;
   };
@@ -64,11 +69,11 @@ export async function createApp(folder: string, today: () => string = localToday
   const refresh = () => {
     if (reading || Date.now() - readAt < REREAD_AFTER) return;
     reading = true;
+    const before = edits;
     readNotes(folder, today())
       .then((fresh) => {
-        notes = fresh;
-        // Something may have been ticked off while this was reading.
-        return change(async () => {});
+        // If something was saved meanwhile, this copy may miss it, so leave it for next time.
+        if (edits === before) notes = fresh;
       })
       .catch((error: unknown) => console.error("Could not re-read the notes:", error))
       .finally(() => { reading = false; readAt = Date.now(); });
@@ -109,6 +114,20 @@ export async function createApp(folder: string, today: () => string = localToday
         if (!twin) await addFollowUp(folder, person.slug, draft.title, due);
       });
       return goTo(`/person/${encodeURIComponent(person.slug)}`);
+    }
+
+    const listed = /^\/person\/([^/]+)\/list$/.exec(path)?.[1];
+    const moving = listed ? notes.people.get(safeDecode(listed)) : undefined;
+    if (moving) {
+      const list = field("list");
+      if (list && !isList(list)) return send(request, response, 404, notFoundPage());
+      await change(async () => {
+        await setList(moving.path, list || undefined);
+        // Look the person up again: the notes may have been re-read since the request came in.
+        const person = notes.people.get(moving.slug);
+        if (person) person.tags = [...person.tags.filter((tag) => !isList(tag)), ...(list ? [list] : [])];
+      });
+      return goTo(`/person/${encodeURIComponent(moving.slug)}`);
     }
 
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
