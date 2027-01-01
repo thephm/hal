@@ -140,7 +140,7 @@ ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.
 function listPanel(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
   const limit = (tag: string) => BY_TAG.find(([name]) => name === tag)?.[1];
-  return html`<section class="panel lists"><h2>Your list</h2>
+  return html`<section class="panel lists"><h2>List</h2>
 <div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
 <p class="s">${current?.meaning ?? "Not on a list yet."}</p>
 <details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A for your strongest connections down to F for people you'd rather not hear from.</p>
