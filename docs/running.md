@@ -21,6 +21,8 @@ HAL writes files in the `Follow-ups` folder. In a person's note it changes only 
 
 The button at the top of the Today page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
+To find someone, swipe left or right on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
+
 ## What it reads
 
 People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<slug>/<Name>.md` for the person, with dated files such as `2026-12-31.md` beside it for conversations.

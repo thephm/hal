@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
+import { FIND_SCRIPT, fold, rank } from "./find.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
@@ -48,8 +49,10 @@ addEventListener("submit", async (e) => {
   } catch { form.submit(); }
 });
 }`;
-/** Lets the browser run that script and no other. */
-export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPT).digest("base64")}`;
+const SCRIPTS = `${SCRIPT}
+${FIND_SCRIPT}`;
+/** Lets the browser run those scripts and no others. */
+export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPTS).digest("base64")}`;
 
 /** Text that is safe to place in the page. Everything not in Html is escaped by `html`. */
 class Html {
@@ -72,11 +75,18 @@ const personUrl = (slug: string) => `/person/${encodeURIComponent(slug)}`;
 /** The colour around the page in the browser; the same as --ground in style.css. */
 const GROUND = { light: "#f3f4f6", dark: "#131416", reading: "#f5ead6" };
 
-function page(title: string, look: Look, body: Html): string {
+const searchBox = (typed = ""): Html =>
+  html`<form class="search" role="search" action="/people"><input type="search" name="q" value="${typed}" aria-label="Find someone" placeholder="Find someone" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" autofocus></form>`;
+
+/** The button in the corner, and the panel that it or a swipe opens. */
+const FINDER = html`<a class="find" href="/people" aria-label="Find someone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20.5 20.5"/></svg></a>
+<dialog aria-label="Find someone"><div><button class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p></div></dialog>`;
+
+function page(title: string, look: Look, body: Html, finder: Html | false = FINDER): string {
   const around = look === "auto"
     ? html`<meta name="theme-color" content="${GROUND.light}" media="(prefers-color-scheme:light)"><meta name="theme-color" content="${GROUND.dark}" media="(prefers-color-scheme:dark)">`
     : html`<meta name="theme-color" content="${GROUND[look]}">`;
-  return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
+  return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${finder}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
 }
 
 function face(name: string): Html {
@@ -272,7 +282,21 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
 <button class="save">Save follow-up</button>
-</form>`);
+</form>`, false);
+}
+
+/** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
+export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {
+  const byName = new Intl.Collator("en");
+  const people = [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name)).map((person) => {
+    const about = [person.title, person.positions[0]?.where.split(",")[0], person.city].filter(Boolean).join(", ");
+    const name = fold([...new Set([person.name, ...person.aliases])].join(" ")), more = fold(about);
+    return { person, about, name, more, match: rank(name, more, fold(typed)) };
+  }).sort((a, b) => a.match - b.match);
+  return page("People", look, html`<a class="back" href="/">Back to Today</a>
+<h1>People</h1>
+${searchBox(typed)}
+<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
 }
 
 export const notFoundPage = (look: Look = "auto"): string =>

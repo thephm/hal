@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
 import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
+import { fold, rank } from "../src/find.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
@@ -367,4 +368,20 @@ test("a note can be added from a person's page", async () => {
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
   assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
+});
+
+test("finding someone: accents and punctuation don't matter, and names come before jobs", async () => {
+  assert.equal(fold("Hélène O'Brien-Roy"), "helene obrien roy");
+  assert.deepEqual(["", "hel", "roy hel", "elene", "ott", "roy ott", "zed"].map((typed) => rank("helene obrien roy", "engineer ottawa", typed)), [0, 0, 0, 2, 1, 1, 2]);
+  const shown = (body: string) => [...body.matchAll(/<li data-name="[^"]*" data-more="[^"]*" ><a class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const all = await get("/people");
+  assert.equal(all.status, 200);
+  assert.equal(shown(all.body).length, 19);
+  assert.doesNotMatch(all.body, /<script>alert/);
+  assert.deepEqual(shown((await get("/people?q=OBRIEN%20fi")).body), ["fiona-obrien"]);
+  const none = await get("/people?q=zzz");
+  assert.equal(shown(none.body).length, 0);
+  assert.match(none.body, /<p class="empty" >Nobody matches/);
+  assert.match((await get("/")).body, /<a class="find" href="\/people"/);
+  assert.doesNotMatch((await get("/person/fiona-obrien/follow-up")).body, /<dialog/);
 });

@@ -11,7 +11,7 @@ import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
 import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -181,6 +181,7 @@ export async function createApp(folder: string, today: () => string = localToday
       const valid = Number.isInteger(day) && day > 0 && day < DAYS_AHEAD;
       return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, look));
     }
+    if (path === "/people") return send(request, response, 200, peoplePage(notes, new URLSearchParams(query).get("q")?.slice(0, 100), look));
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
     if (!person) return send(request, response, 404, notFoundPage(look));
