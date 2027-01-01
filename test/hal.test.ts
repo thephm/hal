@@ -117,7 +117,7 @@ test("plain text keeps C# and drops Markdown", () => {
 test("the newest conversation sets when you last talked, except in a shared folder", async () => {
   const notes = await readNotes(folder, TODAY);
   // The broken note still counts as a person: a typo in one field should not hide someone.
-  assert.equal(notes.people.size, 13);
+  assert.equal(notes.people.size, 18);
   assert.equal(notes.people.get("fiona-obrien")?.lastContact, addDays(TODAY, -9));
   assert.equal(notes.people.get("mallory")?.lastContact, "2026-01-01");
   assert.equal(notes.people.get("fiona-obrien")?.links[0]?.slug, "sofia-marchetti");
@@ -233,4 +233,12 @@ test("a finished follow-up stays crossed out until the next day", () => {
   assert.match(todayPage(notes, TODAY), /row done/);
   assert.match(todayPage(notes, TODAY), /December 31, 0 due/);
   assert.doesNotMatch(todayPage(notes, addDays(TODAY, 1)), /Call A/);
+});
+
+test("Losing touch lists everyone up to a limit, and says how many there are", () => {
+  const people = new Map(Array.from({ length: 40 }, (_, i) =>
+    [`p${i}`, parsePerson(`---\ntags: [person, friend]\nslug: p${i}\nlast_contact: 2026-01-01\n---\n`, `p${i}.md`)!]));
+  const body = todayPage({ people, followUps: [], skipped: [] }, TODAY);
+  assert.equal(body.match(/class="tile"/g)?.length, 30);
+  assert.match(body, /30 of 40/);
 });

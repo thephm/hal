@@ -11,7 +11,7 @@ const ICON = "data:image/svg+xml," + encodeURIComponent(
 
 // Ticking something off swaps the page in place, so it doesn't jump to the top or
 // fill up the Back button. Without this script the same forms still work.
-const SCRIPT = `addEventListener("submit",async e=>{const f=e.target;if(!f.matches(".tick"))return;e.preventDefault();const n=[...document.querySelectorAll(".tick")].indexOf(f);try{const r=await fetch(f.action,{method:"POST",body:new URLSearchParams(new FormData(f))});if(!r.ok)throw 0;const d=new DOMParser().parseFromString(await r.text(),"text/html");document.querySelector("main").replaceWith(d.querySelector("main"));document.querySelectorAll(".tick button")[n]?.focus({preventScroll:true})}catch{f.submit()}})`;
+const SCRIPT = `addEventListener("submit",async e=>{const f=e.target;if(!f.matches(".tick"))return;e.preventDefault();const n=[...document.querySelectorAll(".tick")].indexOf(f);try{const r=await fetch(f.action,{method:"POST",body:new URLSearchParams(new FormData(f))});if(!r.ok)throw 0;const x=document.querySelector(".touch")?.scrollLeft;const d=new DOMParser().parseFromString(await r.text(),"text/html");document.querySelector("main").replaceWith(d.querySelector("main"));const t=document.querySelector(".touch");if(t)t.scrollLeft=x;document.querySelectorAll(".tick button")[n]?.focus({preventScroll:true})}catch{f.submit()}})`;
 /** Lets the browser run that script and no other. */
 export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPT).digest("base64")}`;
 
@@ -66,6 +66,9 @@ function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: stri
   return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
+/** Enough to swipe through; more would only slow the page down. */
+const MAX_TILES = 30;
+
 /** `day` is 0 to 6 days from today, or undefined for everything waiting. */
 export function todayPage(notes: Notes, today: string, day?: number): string {
   const shown = showing(notes, today);
@@ -78,7 +81,8 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
     return html`<a href="${day === n ? "/" : `/?day=${n}`}" ${day === n && html`aria-current="true"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
-  const tiles = losingTouch(notes.people.values(), today).slice(0, 3).map(({ person, days, allowed }) => {
+  const drifting = losingTouch(notes.people.values(), today);
+  const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
     // The ring drains the longer it has been: full when just due, a third left at three times over.
     const left = (138.2 * allowed) / days;
     return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today)}</span></a></li>`;
@@ -90,7 +94,7 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
 
   return page("HAL", html`<h1>Today</h1>
 <nav class="week" aria-label="This week">${week}</nav>
-${tiles.length > 0 && html`<section><h2>Losing touch</h2><ul class="touch">${tiles}</ul></section>`}
+${tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
 <div class="columns"><section class="panel"><h2>${heading}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
 }

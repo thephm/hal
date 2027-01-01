@@ -31,7 +31,10 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .week i span{width:6px;height:6px;border-radius:50%;background:var(--late)}
 .week [aria-current]{background:var(--blue);color:var(--ground)}
 .week [aria-current] i span{background:var(--ground)}
-.touch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px}
+.between{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+/* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
+.touch{display:flex;gap:8px;margin:0 -16px;padding:8px 16px 4px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:0 16px;scrollbar-width:none}
+.touch li{flex:0 0 max(104px,min(30%,170px));scroll-snap-align:start}
 .touch a{display:flex;flex-direction:column;gap:8px;height:100%;padding:12px 11px}
 .touch .t{font-weight:600;line-height:1.25}
 .touch .tag{margin-top:auto}
@@ -72,6 +75,7 @@ legend{padding:0 0 6px;font-weight:500}
 .bar{height:8px;border-radius:4px;background:var(--track);overflow:hidden}
 .bar span{display:block;height:100%;border-radius:4px;background:var(--blue)}
 @media(hover:hover){a.grow:hover .t,a.tile:hover .t,a.tie:hover .t{color:var(--blue)}.week a:not([aria-current]):hover{background:var(--panel)}}
+@media(hover:hover){.touch{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
 @media(min-width:821px){
 main{padding:32px 32px 56px;gap:18px}
 .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
