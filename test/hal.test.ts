@@ -139,6 +139,7 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   const all = await get("/");
   assert.equal(all.status, 200);
   assert.match(all.body, /Losing touch/);
+  assert.match(all.body, /class="tag (late|soon)">\d+ (days|weeks|months)</);
   assert.match(all.body, /3 days late/);
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");

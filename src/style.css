@@ -48,7 +48,7 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
 .touch{gap:8px;padding-block:8px 4px;scroll-snap-type:x proximity}
 .touch li{flex:0 0 max(104px,min(30%,170px));scroll-snap-align:start}
-.touch a{display:flex;flex-direction:column;gap:8px;height:100%;padding:12px 11px}
+.touch a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
 .touch .t{font-weight:600;line-height:1.25}
 .touch .tag{margin-top:auto}
 .ring{flex:none;width:54px;height:54px;fill:none;stroke:var(--track);stroke-width:7}

@@ -160,7 +160,7 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
   const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
     // The ring drains the longer it has been: full when just due, a third left at three times over.
     const left = (138.2 * allowed) / days;
-    return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today)}</span></a></li>`;
+    return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today).replace(" ago", "")}</span></a></li>`;
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
