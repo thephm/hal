@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
+import { isLook, lookCookie, lookFrom } from "./look.ts";
 import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
 import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
@@ -85,7 +86,7 @@ export async function createApp(folder: string, today: () => string = localToday
       ...HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-cache",
-      Vary: "Accept-Encoding",
+      Vary: "Accept-Encoding, Cookie",
       ...(zip && { "Content-Encoding": "gzip" }),
     }).end(zip ? gzipSync(body) : body);
   };
@@ -97,6 +98,14 @@ export async function createApp(folder: string, today: () => string = localToday
     const field = (name: string) => (form.get(name) ?? "").replace(/\s+/g, " ").trim();
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
+    const look = lookFrom(request.headers.cookie);
+    const from = /^\/(?:\?day=\d{1,2}|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+
+    if (path === "/look") {
+      const chosen = field("look");
+      if (!isLook(chosen)) return send(request, response, 404, notFoundPage(look));
+      return void response.writeHead(303, { ...HEADERS, Location: from, "Set-Cookie": lookCookie(chosen) }).end();
+    }
 
     const slug = /^\/person\/([^/]+)\/follow-up$/.exec(path)?.[1];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
@@ -107,7 +116,7 @@ export async function createApp(folder: string, today: () => string = localToday
         : draft.title.length > MAX_TITLE ? `Keep it under ${MAX_TITLE} characters.`
         : !isDate(due) || due < today() ? "Pick today or a later day."
         : undefined;
-      if (problem) return send(request, response, 400, followUpPage(person, today(), { ...draft, problem }));
+      if (problem) return send(request, response, 400, followUpPage(person, today(), look, { ...draft, problem }));
       await change(async () => {
         // A double tap sends the form twice; save it once.
         const twin = notes.followUps.some((f) => !f.done && f.person === person.slug && f.due === due && f.title === plain(draft.title));
@@ -120,7 +129,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const moving = listed ? notes.people.get(safeDecode(listed)) : undefined;
     if (moving) {
       const list = field("list");
-      if (list && !isList(list)) return send(request, response, 404, notFoundPage());
+      if (list && !isList(list)) return send(request, response, 404, notFoundPage(look));
       await change(async () => {
         await setList(moving.path, list || undefined);
         // Look the person up again: the notes may have been re-read since the request came in.
@@ -151,9 +160,8 @@ export async function createApp(folder: string, today: () => string = localToday
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
     // Only a follow-up that HAL has read can be changed, so the address can't point at another file.
     const followUp = encoded ? notes.followUps.find((f) => f.id === safeDecode(encoded)) : undefined;
-    if (!followUp) return send(request, response, 404, notFoundPage());
+    if (!followUp) return send(request, response, 404, notFoundPage(look));
     await change(() => setDone(folder, followUp.id, what === "done" ? today() : undefined));
-    const from = /^\/(?:\?day=\d{1,2}|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
     goTo(from);
   };
 
@@ -167,16 +175,17 @@ export async function createApp(folder: string, today: () => string = localToday
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" }).end(font);
     }
     refresh();
+    const look = lookFrom(request.headers.cookie);
     if (path === "/") {
       const day = Number(new URLSearchParams(query).get("day"));
       const valid = Number.isInteger(day) && day > 0 && day < DAYS_AHEAD;
-      return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined));
+      return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, look));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
-    if (!person) return send(request, response, 404, notFoundPage());
-    if (form) return send(request, response, 200, followUpPage(person, today()));
-    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person)));
+    if (!person) return send(request, response, 404, notFoundPage(look));
+    if (form) return send(request, response, 200, followUpPage(person, today(), look));
+    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), look));
   };
 
   return createServer((request, response) => {

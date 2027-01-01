@@ -177,9 +177,28 @@ test("Today and each day show what falls on it", async () => {
   assert.doesNotMatch(today, /Anniversary, 12 years|Arthur Bell/);
   assert.match((await get("/?day=1")).body, /Desmond Okafor<\/span><span class="s">Anniversary, 12 years</);
   const sunday = (await get("/?day=3")).body;
+  // Kept apart from the things to do, and below them, so those never move.
+  assert.match(sunday, /<h2>Follow-ups<\/h2>.*Send the one-pager.*<h2>On this day<\/h2><ul><li>.*Arthur Bell/s);
+  assert.doesNotMatch((await get("/?day=2")).body, /On this day/);
   assert.match(sunday, /Arthur Bell<\/span><span class="s">Death day, 2 years ago</);
   assert.match((await get("/?day=5")).body, /Luc Tremblay<\/span><span class="s">Birthday</);
   assert.match((await get("/person/arthur-bell")).body, /Death day<\/span>January 3</);
+});
+
+test("the look is remembered, and only known looks are taken", async () => {
+  const at = (path: string, cookie = "") => get(path, { cookie });
+  assert.match((await at("/")).body, /<html lang="en" data-look="auto">/);
+  for (const path of ["/", "/person/fiona-obrien", "/person/fiona-obrien/follow-up", "/nope"]) {
+    assert.match((await at(path, "a=b; look=reading")).body, /data-look="reading"/, path);
+  }
+  assert.match((await at("/", "look=dark")).body, /value="dark" aria-pressed="true"/);
+  assert.match((await at("/", 'look="><script>')).body, /data-look="auto"/);
+  const chosen = await post("/look", { look: "light", from: "/?day=3" });
+  assert.equal(chosen.headers.location, "/?day=3");
+  assert.match(String(chosen.headers["set-cookie"]), /^look=light; Path=\/;.*HttpOnly/);
+  assert.equal((await post("/look", { look: "pink" })).status, 404);
+  assert.equal((await post("/look", { look: "dark", from: "https://evil.example" })).headers.location, "/");
+  assert.equal((await post("/look", { look: "dark" }, { origin: "http://evil.example" })).status, 403);
 });
 
 test("a person's page has what to know before a call", async () => {

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { LISTS } from "./lists.ts";
+import { type Look, LOOKS } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { BY_TAG, hasDied, losingTouch } from "./touch.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
@@ -65,8 +66,14 @@ const html = (strings: TemplateStringsArray, ...parts: Part[]): Html =>
 
 const personUrl = (slug: string) => `/person/${encodeURIComponent(slug)}`;
 
-function page(title: string, body: Html): string {
-  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1920"><link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
+/** The colour around the page in the browser; the same as --ground in style.css. */
+const GROUND = { light: "#f3f4f6", dark: "#131416", reading: "#f5ead6" };
+
+function page(title: string, look: Look, body: Html): string {
+  const around = look === "auto"
+    ? html`<meta name="theme-color" content="${GROUND.light}" media="(prefers-color-scheme:light)"><meta name="theme-color" content="${GROUND.dark}" media="(prefers-color-scheme:dark)">`
+    : html`<meta name="theme-color" content="${GROUND[look]}">`;
+  return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
 }
 
 function face(name: string): Html {
@@ -120,8 +127,13 @@ const MAX_TILES = 30;
 /** How far ahead the dates go; just past "Next month" on the follow-up form. */
 export const DAYS_AHEAD = 35;
 
+function lookMenu(current: Look, from: string): Html {
+  return html`<details class="look"><summary aria-label="Change how HAL looks">Aa</summary><form method="post" action="/look"><input type="hidden" name="from" value="${from}">${LOOKS.map(({ id, name, meaning }) =>
+    html`<button name="look" value="${id}" aria-pressed="${id === current ? "true" : "false"}"><span class="swatch ${id}" aria-hidden="true">Aa</span><span><span class="t">${name}</span><span class="s">${meaning}</span></span></button>`)}</form></details>`;
+}
+
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
-export function todayPage(notes: Notes, today: string, day?: number): string {
+export function todayPage(notes: Notes, today: string, day?: number, look: Look = "auto"): string {
   const shown = showing(notes, today);
   const from = day === undefined ? "/" : `/?day=${day}`;
   // Anything late still has to be done today, so it counts under today.
@@ -142,18 +154,19 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
-  const rows = [...special[day ?? 0]!.map(occasionRow), ...waiting.map((f) => followUpRow(f, notes, today, from))];
+  const onThisDay = special[day ?? 0]!;
   const later = day === undefined ? shown.filter((f) => slot(f) >= 7).slice(0, 5) : [];
   const date = addDays(today, day ?? 0);
   const weekday = format(date, { weekday: "long" });
   const monthDay = format(date, { month: "long", day: "numeric" });
   const title = day === undefined ? "Today" : day === 1 ? "Tomorrow" : weekday;
 
-  return page("HAL", html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div>${day !== undefined && html`<a href="/">Today</a>`}</header>
+  return page("HAL", look, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookMenu(look, from)}</div></header>
 <nav class="week" aria-label="Days">${week}</nav>
 ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
-<div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "On this day"}</h2>${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
-${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
+<div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
+<div class="stack">${onThisDay.length > 0 && html`<section class="panel"><h2>On this day</h2><ul>${onThisDay.map(occasionRow)}</ul></section>`}
+${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div></div>`);
 }
 
 /** The buttons that move someone between lists; tapping the one they're on takes them off it. */
@@ -189,7 +202,7 @@ function dayText(date: string): string {
   return on ? format(`2000-${on.day}`, { month: "long", day: "numeric" }) : "";
 }
 
-export function personPage(person: Person, notes: Notes, today: string, lastConversation: string): string {
+export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, look: Look = "auto"): string {
   const from = personUrl(person.slug);
   const followUps = showing(notes, today).filter((f) => f.person === person.slug);
   const next = followUps.find((f) => !f.done);
@@ -217,7 +230,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
-  return page(person.name, html`<a class="back" href="/">Back to Today</a>
+  return page(person.name, look, html`<a class="back" href="/">Back to Today</a>
 <header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
@@ -238,11 +251,11 @@ ${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>$
 
 export interface Draft { title: string; when: string; date: string; problem?: string }
 
-export function followUpPage(person: Person, today: string, draft?: Draft): string {
+export function followUpPage(person: Person, today: string, look: Look = "auto", draft?: Draft): string {
   const url = personUrl(person.slug);
   const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
-  return page(`Follow up with ${person.name}`, html`<a class="back" href="${url}">Back to ${person.first}</a>
+  return page(`Follow up with ${person.name}`, look, html`<a class="back" href="${url}">Back to ${person.first}</a>
 <h1>Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
@@ -253,5 +266,5 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 </form>`);
 }
 
-export const notFoundPage = (): string =>
-  page("Not found", html`<a class="back" href="/">Back to Today</a><h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);
+export const notFoundPage = (look: Look = "auto"): string =>
+  page("Not found", look, html`<a class="back" href="/">Back to Today</a><h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);
