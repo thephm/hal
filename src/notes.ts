@@ -21,7 +21,10 @@ export interface Person {
   city: string;
   phone: string;
   email: string;
+  /** "YYYY-MM-DD", or "MM-DD" when the year isn't known. So are the next two. */
   birthday: string;
+  anniversary: string;
+  deathday: string;
   skills: string[];
   interests: string[];
   aliases: string[];
@@ -122,6 +125,8 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     phone: one(fields.mobile) || one(fields.phone),
     email: one(fields.email),
     birthday: one(fields.birthday),
+    anniversary: one(fields.anniversary),
+    deathday: one(fields.deathday),
     skills: many(fields.skills),
     interests: many(fields.interests),
     aliases: [...many(fields.aliases), fileTitle],

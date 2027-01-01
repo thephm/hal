@@ -33,6 +33,7 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .week a:first-child:not([aria-current]){color:var(--blue)}
 .week i{display:flex;justify-content:center;gap:4px;height:6px;margin-top:5px}
 .week i span{width:6px;height:6px;border-radius:50%;background:var(--late)}
+.week i .special{background:var(--soon)}
 .week [aria-current] .date{background:var(--blue);color:var(--ground)}
 .between{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
@@ -62,6 +63,9 @@ button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid va
 .check span{width:24px;height:24px;border-radius:50%;border:2px solid var(--blue)}
 .check span{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:1;color:var(--ground)}
 .check:active span,.done .check span{background:var(--blue)}
+/* As wide as the circle on a follow-up, so the words line up. */
+.sign{flex:none;width:28px;height:28px;margin:0 2px 0 -2px;fill:none;stroke:var(--soon);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sign.deathday{stroke:var(--soft)}
 .done .t{text-decoration:line-through;color:var(--soft)}
 .field{display:flex;flex-direction:column;gap:6px;font-weight:500}
 .field input{width:100%;min-height:50px;padding:0 14px;border:1px solid #6f8894;border-radius:6px;background:var(--ground);font-size:16px;font-weight:400}
