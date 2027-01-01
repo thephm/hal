@@ -91,9 +91,8 @@ function dueClass(due: string, today: string): string {
   return days < 0 ? "late" : days < 2 ? "soon" : "";
 }
 
-const dueTag = (followUp: FollowUp, today: string) => followUp.done
-  ? html`<span class="tag">Done</span>`
-  : html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
+const dueTag = (followUp: FollowUp, today: string) =>
+  html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
 
 const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
 const tick = (followUp: FollowUp, from: string) =>

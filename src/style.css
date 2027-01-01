@@ -76,6 +76,8 @@ button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid va
 .sign{flex:none;width:28px;height:28px;margin:0 2px 0 -2px;fill:none;stroke:var(--soon);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sign.deathday{stroke:var(--soft)}
 .done .t{text-decoration:line-through;color:var(--soft)}
+/* Hidden, not removed, so the title keeps its line breaks and the list does not jump. */
+.done .tag{visibility:hidden}
 .field{display:flex;flex-direction:column;gap:6px;font-weight:500}
 .field input{width:100%;min-height:50px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);font-size:16px;font-weight:400}
 .field input::placeholder{color:var(--soft)}
