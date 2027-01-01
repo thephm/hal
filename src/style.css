@@ -24,6 +24,8 @@ li:last-child>.row{border-bottom:0}
 a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:center}
 .empty{padding:14px 0;color:var(--soft)}
 .week,.touch{display:flex;margin:0 -16px;padding:0 16px;overflow-x:auto;scroll-padding:0 16px;scrollbar-width:none}
+.day{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.day a{flex:none;display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);font-weight:600}
 .week{position:relative;gap:4px}
 .week a{flex:0 0 min(64px,calc((100% - 28px)/7.5));text-align:center;border-radius:6px;padding:8px 0 10px}
 .week b{display:block;font-size:19px;font-weight:600;line-height:1.3}

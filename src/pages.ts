@@ -127,8 +127,7 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   const monthDay = format(date, { month: "long", day: "numeric" });
   const title = day === undefined ? "Today" : day === 1 ? "Tomorrow" : weekday;
 
-  return page("HAL", html`${day !== undefined && html`<a class="back" href="/">Back to Today</a>`}
-<header><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></header>
+  return page("HAL", html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div>${day !== undefined && html`<a href="/">Today</a>`}</header>
 <nav class="week" aria-label="Days">${week}</nav>
 ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
 <div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>

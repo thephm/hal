@@ -141,7 +141,7 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");
   assert.match(monday.body, /<h1>Monday<\/h1><p class="s">January 4</);
-  assert.match(monday.body, /Back to Today/);
+  assert.match(monday.body, /<a href="\/">Today<\/a>/);
   assert.doesNotMatch(monday.body, /Losing touch/);
   assert.match((await get("/?day=1")).body, /<h1>Tomorrow<\/h1><p class="s">Friday, January 1</);
   assert.match(all.body, /<h1>Today<\/h1><p class="s">Thursday, December 31</);
