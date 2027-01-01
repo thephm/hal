@@ -141,10 +141,10 @@ function listPanel(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
   const limit = (tag: string) => BY_TAG.find(([name]) => name === tag)?.[1];
   return html`<section class="panel lists"><h2>Your list</h2>
-<div class="letters">${LISTS.map((list) => html`<form class="swap" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
+<div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
 <p class="s">${current?.meaning ?? "Not on a list yet."}</p>
-<details><summary aria-label="What do the letters mean?">?</summary><ul>${LISTS.map((list) => html`<li><b>${list.letter}</b>${list.meaning}</li>`)}</ul>
-<p class="s">Losing touch lists your A people after ${limit("alist")} days and your B people after ${limit("blist")}. It never lists anyone on F.</p></details></section>`;
+<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A for your strongest connections down to F for people you'd rather not hear from.</p>
+<p>Losing touch uses them too. It reminds you about A people after ${limit("alist")} days and B people after ${limit("blist")}, and never about F.</p></div></details></section>`;
 }
 
 const sentence = (words: string[]) => {
