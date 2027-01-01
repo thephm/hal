@@ -140,17 +140,22 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   assert.match(all.body, /3 days late/);
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");
-  assert.match(monday.body, /Due Monday/);
+  assert.match(monday.body, /<h1>Monday<\/h1><p class="s">January 4</);
+  assert.match(monday.body, /Back to Today/);
+  assert.doesNotMatch(monday.body, /Losing touch/);
+  assert.match((await get("/?day=1")).body, /<h1>Tomorrow<\/h1><p class="s">Friday, January 1</);
+  assert.match(all.body, /<h1>Today<\/h1><p class="s">Thursday, December 31</);
+  assert.match((await get("/?day=34")).body, /February 3/);
   assert.match(monday.body, /Introduce Priya/);
   assert.doesNotMatch(monday.body, /Send the one-pager/);
   assert.match((await get("/?day=2")).body, /Nothing is due/);
-  assert.match((await get("/?day=99")).body, /Waiting on you/);
+  for (const day of ["0", "35", "99", "-1", "1.5", "x"]) assert.match((await get(`/?day=${day}`)).body, /Waiting on you/, day);
 });
 
 test("a person's page has what to know before a call", async () => {
   const { status, body } = await get("/person/fiona-obrien");
   assert.equal(status, 200);
-  for (const text of ["Fiona O&#39;Brien", "9 days ago", "Prefers a phone call", "twelve customers", "tel:6135550116", "October 2", 'href="/person/sofia-marchetti"']) {
+  for (const text of ["Fiona O&#39;Brien", "9 days ago", "Prefers a phone call", "twelve customers", ">613-555-0116</a>", 'href="mailto:fiona-obrien@example.com">fiona-obrien@example.com</a>', "tel:6135550116", "October 2", 'href="/person/sofia-marchetti"']) {
     assert.ok(body.includes(text), text);
   }
 });

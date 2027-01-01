@@ -25,6 +25,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
 - **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
+- **The dates** go five weeks ahead. Anything late counts under today.
 - **Remember** is the first three bullets under `## Notes`.
 
 A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.

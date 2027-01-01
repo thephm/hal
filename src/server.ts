@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { isDate, localToday } from "./dates.ts";
 import { addFollowUp, MAX_TITLE, setDone } from "./follow-ups.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -116,7 +116,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const followUp = encoded ? notes.followUps.find((f) => f.id === safeDecode(encoded)) : undefined;
     if (!followUp) return send(request, response, 404, notFoundPage());
     await change(() => setDone(folder, followUp.id, what === "done" ? today() : undefined));
-    const from = /^\/(?:\?day=[0-6]|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const from = /^\/(?:\?day=\d{1,2}|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
     goTo(from);
   };
 
@@ -131,8 +131,9 @@ export async function createApp(folder: string, today: () => string = localToday
     }
     refresh();
     if (path === "/") {
-      const day = /^[0-6]$/.exec(new URLSearchParams(query).get("day") ?? "")?.[0];
-      return send(request, response, 200, todayPage(notes, today(), day === undefined ? undefined : Number(day)));
+      const day = Number(new URLSearchParams(query).get("day"));
+      const valid = Number.isInteger(day) && day > 0 && day < DAYS_AHEAD;
+      return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
