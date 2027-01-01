@@ -298,7 +298,7 @@ test("Losing touch lists everyone up to a limit, and says how many there are", (
   const people = new Map(Array.from({ length: 40 }, (_, i) =>
     [`p${i}`, parsePerson(`---\ntags: [person, friend]\nslug: p${i}\nlast_contact: 2026-01-01\n---\n`, `p${i}.md`)!]));
   const body = todayPage({ people, followUps: [], skipped: [] }, TODAY);
-  assert.equal(body.match(/class="tile"/g)?.length, 30);
+  assert.equal(body.match(/class="tile /g)?.length, 30);
   assert.match(body, /30 of 40/);
 });
 

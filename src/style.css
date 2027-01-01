@@ -21,8 +21,8 @@ main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) m
 .t{display:block;font-weight:500;overflow-wrap:anywhere}
 .s{display:block;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 .tag{flex:none;font-size:13px;font-weight:600;color:var(--soft)}
-/* Yellow is unreadable as words on white, and brown once darkened. So on light pages the ring is yellow and the words are black. */
-.late{color:var(--late)}.soon{color:var(--soon)}.ring.soon{color:var(--gold)}
+/* Yellow is unreadable as words on white, and brown once darkened. So on light pages the edge of a card is yellow and the words are black. */
+.late{color:var(--late)}.soon{color:var(--soon)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child>.row{border-bottom:0}
 .grow{flex:1 1 auto}
@@ -75,10 +75,10 @@ dialog .people:empty{flex:none}
 .touch a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
 .touch .t{font-weight:600;line-height:1.25}
 .touch .tag{margin-top:auto}
-.dial{position:relative;flex:none;width:64px;height:64px;padding:9px}
-.dial .face{width:46px;height:46px;font-size:15px}
-.ring{position:absolute;inset:0;width:64px;height:64px;fill:none;stroke:var(--track);stroke-width:5}
-.ring .on{stroke:currentColor}
+.touch .face{width:64px;height:64px;font-size:21px}
+/* Drawn as a background, since a border would curl up at the round corners. */
+.late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
+.touch a{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
 .back{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -8px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
 .who{display:flex;align-items:center;gap:16px}
