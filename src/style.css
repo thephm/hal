@@ -30,16 +30,9 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .week,.touch{display:flex;margin:0 calc(-1*var(--side));padding:0 var(--side);overflow-x:auto;scroll-padding:0 var(--side);scrollbar-width:none}
 .day{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tools{flex:none;display:flex;gap:8px}
-.day a,.look summary{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);font-weight:600}
-.look{position:relative}
-.look summary{cursor:pointer;list-style:none}
-.look summary:focus-visible{outline:3px solid var(--soon);outline-offset:2px}
-.look form{position:absolute;z-index:1;top:52px;right:0;width:248px;padding:6px;background:var(--panel);border:1px solid var(--edge);border-radius:8px;box-shadow:0 8px 24px #0004}
-.look button{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:6px 8px;border-radius:6px;text-align:left}
-.look [aria-pressed=true]{background:var(--raised)}
-.look svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.look summary{width:44px;padding:0;justify-content:center}
-.look button svg{margin:0 4px}
+.day a,.look button{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);font-weight:600}
+.look button{width:44px;padding:0;justify-content:center}
+.look svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .by-night{display:none}
 @media(prefers-color-scheme:dark){.by-night{display:block}.by-day{display:none}}
 .week{position:relative;gap:4px}

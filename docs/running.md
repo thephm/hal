@@ -19,7 +19,7 @@ HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open 
 
 HAL writes files in the `Follow-ups` folder. In a person's note it changes only two things: the `alist` to `flist` tag when you move them to another list, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
-The sun or moon at the top of the Today page changes the look: light, dark, reading (a warm page with bigger type), or automatic, which follows the device. Each browser remembers its own choice.
+The button at the top of the Today page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
 ## What it reads
 

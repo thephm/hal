@@ -10,6 +10,7 @@ import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
+import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
 import { losingTouch } from "../src/touch.ts";
@@ -191,12 +192,13 @@ test("the look is remembered, and only known looks are taken", async () => {
   for (const path of ["/", "/person/fiona-obrien", "/person/fiona-obrien/follow-up", "/nope"]) {
     assert.match((await at(path, "a=b; look=reading")).body, /data-look="reading"/, path);
   }
-  assert.match((await at("/", "look=dark")).body, /value="dark" aria-pressed="true"/);
+  assert.match((await at("/", "look=dark")).body, /name="look" value="reading"><button aria-label="dark look/);
   assert.match((await at("/", 'look="><script>')).body, /data-look="auto"/);
   const chosen = await post("/look", { look: "light", from: "/?day=3" });
   assert.equal(chosen.headers.location, "/?day=3");
   assert.match(String(chosen.headers["set-cookie"]), /^look=light; Path=\/;.*HttpOnly/);
   assert.equal((await post("/look", { look: "pink" })).status, 404);
+  assert.deepEqual((["light", "dark", "reading"] as const).map(nextLook), ["dark", "reading", "light"]);
   assert.equal((await post("/look", { look: "dark", from: "https://evil.example" })).headers.location, "/");
   assert.equal((await post("/look", { look: "dark" }, { origin: "http://evil.example" })).status, 403);
 });

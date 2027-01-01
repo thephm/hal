@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { LISTS } from "./lists.ts";
-import { type Look, LOOKS } from "./look.ts";
+import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { BY_TAG, hasDied, losingTouch } from "./touch.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
@@ -39,9 +39,12 @@ addEventListener("submit", async (e) => {
     const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
     const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
     $("main").replaceWith(fresh.querySelector("main"));
+    document.documentElement.dataset.look = fresh.documentElement.dataset.look;
+    document.querySelectorAll("[name=theme-color]").forEach((m) => m.remove());
+    document.head.append(...fresh.querySelectorAll("[name=theme-color]"));
     putBack(at);
     document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
-    document.querySelectorAll(".swap button")[n]?.focus({ preventScroll: true });
+    (form.matches(".look") ? $(".look button") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
 }`;
@@ -127,21 +130,17 @@ const MAX_TILES = 30;
 /** How far ahead the dates go; just past "Next month" on the follow-up form. */
 export const DAYS_AHEAD = 35;
 
-const LOOK_ICONS: Record<Look, string> = {
-  auto: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 7.5h4M12 12h9M12 16.5h6",
+const LOOK_ICONS: Record<Chosen, string> = {
   light: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   dark: "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z",
   reading: "M12 6.5C10 5 6.5 4.5 3 5v13.5c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.5V5c-3.5-.5-7 0-9 1.5zM12 6.5V20",
 };
-const lookIcon = (look: Look, only = ""): Html =>
-  html`<svg class="${only}" viewBox="0 0 24 24" aria-hidden="true"><path d="${LOOK_ICONS[look]}"/></svg>`;
+const lookButton = (look: Chosen, from: string, only = ""): Html =>
+  html`<form class="swap look ${only}" method="post" action="/look"><input type="hidden" name="from" value="${from}"><input type="hidden" name="look" value="${nextLook(look)}"><button aria-label="${look} look. Change to ${nextLook(look)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${LOOK_ICONS[look]}"/></svg></button></form>`;
 
-function lookMenu(current: Look, from: string): Html {
-  // Automatic shows the sun or the moon, whichever is in use.
-  const icon = current === "auto" ? [lookIcon("light", "by-day"), lookIcon("dark", "by-night")] : lookIcon(current);
-  return html`<details class="look"><summary aria-label="Change how HAL looks">${icon}</summary><form method="post" action="/look"><input type="hidden" name="from" value="${from}">${LOOKS.map(({ id, name, meaning }) =>
-    html`<button name="look" value="${id}" aria-pressed="${id === current ? "true" : "false"}">${lookIcon(id)}<span><span class="t">${name}</span><span class="s">${meaning}</span></span></button>`)}</form></details>`;
-}
+/** HAL can't tell which side "auto" is showing, so the style sheet picks one of two buttons. */
+const lookToggle = (look: Look, from: string): Html =>
+  look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from);
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
 export function todayPage(notes: Notes, today: string, day?: number, look: Look = "auto"): string {
@@ -172,7 +171,7 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
   const monthDay = format(date, { month: "long", day: "numeric" });
   const title = day === undefined ? "Today" : day === 1 ? "Tomorrow" : weekday;
 
-  return page("HAL", look, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookMenu(look, from)}</div></header>
+  return page("HAL", look, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookToggle(look, from)}</div></header>
 <nav class="week" aria-label="Days">${week}</nav>
 ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
 <div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
