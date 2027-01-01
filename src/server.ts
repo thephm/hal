@@ -12,6 +12,7 @@ import { isLook, lookCookie, lookFrom } from "./look.ts";
 import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
 import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { smallPicture } from "./pictures.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -20,7 +21,7 @@ const FONTS = new Map(["400", "500", "600"].map((weight) =>
   [`/fonts/${weight}.woff2`, readFileSync(require.resolve(`@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-${weight}-normal.woff2`))]));
 
 const HEADERS = {
-  "Content-Security-Policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+  "Content-Security-Policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   // Not "no-referrer": that would also blank the Origin header that sameOrigin needs.
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
@@ -182,6 +183,13 @@ export async function createApp(folder: string, today: () => string = localToday
       return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, look));
     }
     if (path === "/people") return send(request, response, 200, peoplePage(notes, new URLSearchParams(query).get("q")?.slice(0, 100), look));
+    const pictured = /^\/person\/([^/]+)\/picture$/.exec(path)?.[1];
+    if (pictured) {
+      const file = notes.people.get(safeDecode(pictured))?.picture;
+      const image = file && await smallPicture(file).catch(() => undefined);
+      if (!image) return void response.writeHead(404, HEADERS).end();
+      return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
+    }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
     if (!person) return send(request, response, 404, notFoundPage(look));

@@ -2,6 +2,7 @@
 // as it would read anyone's. Dates are relative to today, so the sample never goes stale.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import sharp from "sharp";
 import { stringify } from "yaml";
 import { addDays } from "./dates.ts";
 
@@ -50,6 +51,16 @@ function yearlyDate([, inDays, years]: Yearly, today: string): string {
   return years === undefined ? date.slice(5) : `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
 }
 
+/** Someone standing against the sky, for the made-up people. About one in three has no picture, as in real notes. */
+export async function samplePicture(n: number): Promise<Buffer | undefined> {
+  if (n % 3 === 2) return undefined;
+  const hue = (n * 67) % 360, x = 300 + ((n * 37) % 60) - 30, wide = 92 + ((n * 13) % 16);
+  const sky = (lightness: number, turn: number) => `hsl(${(hue + turn) % 360} 52% ${lightness}%)`;
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750"><defs><linearGradient id="a" x2="0" y2="1"><stop offset="0" stop-color="${sky(38, 0)}"/><stop offset=".7" stop-color="${sky(80, 50)}"/></linearGradient><filter id="b"><feGaussianBlur stdDeviation="2.5"/></filter><filter id="c"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<rect width="600" height="750" fill="url(#a)"/><circle cx="${(n * 131) % 500 + 50}" cy="400" r="70" fill="#fff6dc" opacity=".75" filter="url(#c)"/><path d="M0 560q150-90 300-30t300-50v270H0z" fill="${sky(34, 20)}" filter="url(#c)"/>
+<g fill="${sky(13, 10)}" filter="url(#b)"><ellipse cx="${x}" cy="320" rx="${wide}" ry="${wide + 26}"/><path d="M${x - 42} 400h84v70q160 20 190 280H${x - 232}q30-260 190-280z"/></g></svg>`)).jpeg({ quality: 82 }).toBuffer();
+}
+
 const slugOf = (first: string, last: string) =>
   `${first}-${last}`.normalize("NFD").replace(/[^a-zA-Z-]/g, "").toLowerCase();
 const note = (fields: object, body: string) => `---\n${stringify(fields)}---\n\n${body}\n`;
@@ -70,7 +81,12 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
       // 555-01xx numbers and example.com are reserved for fiction.
       mobile: `613-555-01${String(i + 10)}`, email: `${slug}@example.com`, city: p.city,
     };
-    const body = `# ${p.first} ${p.last}`
+    const picture = await samplePicture(i);
+    if (picture) {
+      await mkdir(join(own, "media"));
+      await writeFile(join(own, "media", `${slug}.jpg`), picture);
+    }
+    const body = `# ${p.first} ${p.last}${picture ? `\n\n![[media/${slug}.jpg]]` : ""}`
       + section("Life Events", p.event ? [`${addDays(today, -p.event[0])}: ${p.event[1]}`] : [])
       + section("People", p.people)
       + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom, ${p.dept}]], ${p.since} to now #current`, ...(p.past ? [p.past] : [])])

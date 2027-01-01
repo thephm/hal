@@ -29,6 +29,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
 - **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone with a `deathday` or tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
+- **Pictures** are the first image under the person's heading, such as `![[media/fiona-obrien.jpg]]`. Without one, HAL looks for a file named after their slug, such as `fiona-obrien.jpg`, beside the note, in a `media` folder or in `Attachments`. JPG, JPEG, PNG, WebP and GIF work. HAL sends the phone a small copy and leaves the original alone.
 - **The dates** go five weeks ahead. Anything late counts under today.
 - **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.

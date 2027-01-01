@@ -7,6 +7,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseDocument } from "yaml";
 import { isDate } from "./dates.ts";
+import { isImage, pictureIn, Pictures } from "./pictures.ts";
 
 export interface Link { name: string; slug?: string; role: string; closeness?: number }
 export interface Position { title: string; where: string; when: string }
@@ -14,6 +15,8 @@ export interface Person {
   slug: string;
   /** The note this was read from. */
   path: string;
+  /** The image the note links to, then the file it turned out to be. */
+  picture: string;
   name: string;
   first: string;
   tags: string[];
@@ -116,6 +119,7 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
   const lastContact = one(fields.last_contact);
   return {
     path: fileName,
+    picture: pictureIn(body),
     slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
     name,
     first: one(fields.first_name) || name.split(" ")[0]!,
@@ -198,10 +202,21 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
   const entries = await list(peopleFolder);
   if (!entries.length) throw new Error(`No people found in ${peopleFolder}`);
   const found: Person[] = [];
+  const pictures = new Pictures();
+  const addPictures = async (path: string, files?: Awaited<ReturnType<typeof list>>): Promise<void> => {
+    for (const file of files ?? await list(path)) {
+      if (file.isFile() && isImage(file.name)) pictures.add(join(path, file.name));
+      else if (file.isDirectory() && file.name.toLowerCase() === "media") await addPictures(join(path, file.name));
+    }
+  };
+  await addPictures(peopleFolder, entries);
+  await addPictures(join(folder, "Attachments"));
 
-  await each(entries.filter((entry) => entry.isDirectory()), async (entry) => {
+  await each(entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase() !== "media"), async (entry) => {
     const path = join(peopleFolder, entry.name);
-    const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name);
+    const inside = await list(path);
+    await addPictures(path, inside);
+    const files = inside.filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name);
     const newest = files
       .filter((file) => { const date = CONVERSATION.exec(file)?.[1]; return date && isDate(date) && date <= today; })
       .sort().at(-1);
@@ -235,6 +250,7 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
     }
   }
   for (const person of notes.people.values()) {
+    person.picture = pictures.find(person.path, person.picture, person.slug) ?? "";
     for (const link of person.links) {
       const slug = byName.get(link.name.toLowerCase());
       if (slug) link.slug = slug;

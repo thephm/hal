@@ -89,11 +89,14 @@ function page(title: string, look: Look, body: Html, finder: Html | false = FIND
   return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${finder}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
 }
 
-function face(name: string): Html {
+const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
+
+/** Their picture, over initials that show when there is none or it won't load. */
+function face(name: string, person?: Person): Html {
   const words = name.split(/\s+/).filter(Boolean);
   const initials = [words[0], words.length > 1 ? words.at(-1) : undefined].map((w) => (w ? [...w][0] : "")).join("");
   const colour = [...name].reduce((hash, c) => (hash * 31 + c.codePointAt(0)!) % 9973, 0) % 5;
-  return html`<span class="face f${colour}" aria-hidden="true">${initials.toUpperCase()}</span>`;
+  return html`<span class="face f${colour}" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="async">`}</span>`;
 }
 
 function dueClass(due: string, today: string): string {
@@ -168,8 +171,8 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
   const drifting = losingTouch(notes.people.values(), today);
   const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
     // The ring drains the longer it has been: full when just due, a third left at three times over.
-    const left = (138.2 * allowed) / days;
-    return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today).replace(" ago", "")}</span></a></li>`;
+    const left = (150.8 * allowed) / days;
+    return html`<li><a class="tile" href="${personUrl(person.slug)}"><span class="dial">${face(person.name, person)}<svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="24"/><circle class="on" cx="27" cy="27" r="24" stroke-dasharray="${left.toFixed(1)} 150.8" transform="rotate(-90 27 27)"/></svg></span><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today).replace(" ago", "")}</span></a></li>`;
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
@@ -250,7 +253,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, look, html`<a class="back" href="/">Back to Today</a>
-<header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${listPanel(person)}
@@ -259,7 +262,7 @@ ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>$
 <div class="columns"><div class="stack">
 ${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links.map((link) => {
-    const inside = html`${face(link.name)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
+    const inside = html`${face(link.name, link.slug ? notes.people.get(link.slug) : undefined)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
@@ -296,7 +299,7 @@ export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): strin
   return page("People", look, html`<a class="back" href="/">Back to Today</a>
 <h1>People</h1>
 ${searchBox(typed)}
-<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
+<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
 }
 
 export const notFoundPage = (look: Look = "auto"): string =>

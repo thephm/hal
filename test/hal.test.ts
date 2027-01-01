@@ -14,6 +14,7 @@ import { writeSampleNotes } from "../src/sample.ts";
 import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
+import { pictureIn } from "../src/pictures.ts";
 import { losingTouch } from "../src/touch.ts";
 
 const TODAY = "2026-12-31";
@@ -217,7 +218,7 @@ test("note contents are never treated as HTML", async () => {
   for (const path of ["/", "/person/mallory"]) {
     const { body } = await get(path);
     assert.equal(body.split("<script").length, 2, "only HAL's own script");
-    assert.doesNotMatch(body, /<img|<b>@|href="javascript:/);
+    assert.doesNotMatch(body, /<img src=x|<b>@|href="javascript:/);
   }
 });
 
@@ -338,7 +339,7 @@ test("someone can be moved between lists, and off Losing touch", async () => {
   assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
   assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
   await post("/person/henry-whitlock/list", { list: "blist" });
-  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md")), []);
+  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md") && name !== "media"), []);
 });
 
 test("a new note goes at the top of Notes and leaves the rest alone", () => {
@@ -384,4 +385,37 @@ test("finding someone: accents and punctuation don't matter, and names come befo
   assert.match(none.body, /<p class="empty" >Nobody matches/);
   assert.match((await get("/")).body, /<a class="find" href="\/people"/);
   assert.doesNotMatch((await get("/person/fiona-obrien/follow-up")).body, /<dialog/);
+});
+
+test("a picture is the first image under the heading, and nothing outside the notes can be one", () => {
+  assert.equal(pictureIn("# Jane Doe\n\n![[media/jane-doe.jpg]]\n\n## Notes\n"), "media/jane-doe.jpg");
+  assert.equal(pictureIn("# Jane\n\n![[jane.PNG|200]] ![[other.jpg]]"), "jane.PNG");
+  assert.equal(pictureIn("# Jane\n![Jane](media/jane%20doe.jpeg \"At home\")"), "media/jane doe.jpeg");
+  assert.equal(pictureIn("# Jane\n![](https://example.com/a.jpg)\n![[2024-01-02.md]]"), "");
+  assert.equal(pictureIn("# Jane\n\n## Notes\n![[receipt.jpg]]"), "");
+});
+
+test("pictures are found by link or slug, and sent small", async () => {
+  const own = await mkdtemp(join(tmpdir(), "hal-pictures-"));
+  const others = join(own, "People", "others");
+  await mkdir(join(others, "media"), { recursive: true });
+  const photo = await readFile(join(folder, "People", "marguerite-chen", "media", "marguerite-chen.jpg"));
+  const add = (slug: string, link: string) => writeFile(join(others, `${slug}.md`), `---\ntags: [person]\nslug: ${slug}\n---\n# X\n\n${link}\n`);
+  await add("linked", "![[portrait.jpg]]");
+  await add("named", "");
+  await add("escape", "![[../../../secret.jpg]]");
+  await add("none", "![[gone.jpg]]");
+  await writeFile(join(others, "media", "portrait.jpg"), photo);
+  await writeFile(join(others, "media", "named.JPEG"), photo);
+  await writeFile(join(own, "secret.jpg"), photo);
+  const { people } = await readNotes(own, TODAY);
+  assert.deepEqual(["linked", "named", "escape", "none"].map((slug) => people.get(slug)!.picture),
+    [join(others, "media", "portrait.jpg"), join(others, "media", "named.JPEG"), "", ""]);
+  await rm(own, { recursive: true });
+
+  const sent = await get("/person/marguerite-chen/picture");
+  assert.equal(sent.status, 200);
+  assert.equal(sent.headers["content-type"], "image/webp");
+  assert.match((await get("/person/marguerite-chen")).body, /<img src="\/person\/marguerite-chen\/picture"/);
+  assert.equal((await get("/person/mallory/picture")).status, 404);
 });

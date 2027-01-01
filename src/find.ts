@@ -28,8 +28,11 @@ const filter = (form) => {
   const list = form.parentElement.querySelector(".people"), typed = fold(form.q.value);
   list.all ??= [...list.children];
   const hits = list.all.map((li) => [rank(li.dataset.name, li.dataset.more, typed), li]).filter(([n]) => n < 2).sort((a, b) => a[0] - b[0]);
-  list.replaceChildren(...hits.map(([, li]) => { li.hidden = false; return li; }));
-  list.nextElementSibling.hidden = hits.length > 0;
+  // Only the first hundred go on the page, which keeps typing quick with thousands of people.
+  list.replaceChildren(...hits.slice(0, 100).map(([, li]) => { li.hidden = false; return li; }));
+  const end = list.nextElementSibling;
+  end.hidden = hits.length > 0 && hits.length <= 100;
+  end.textContent = hits.length ? "Showing 100 of " + hits.length + ". Keep typing to narrow it down." : "Nobody matches that.";
   list.scrollTop = 0;
 };
 let loading;
