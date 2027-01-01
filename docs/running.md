@@ -24,8 +24,9 @@ HAL writes files in the `Follow-ups` folder. In a person's note it changes only 
 People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<slug>/<Name>.md` for the person, with dated files such as `2026-12-31.md` beside it for conversations.
 
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
-- **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
+- **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone with a `deathday` or tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
 - **The dates** go five weeks ahead. Anything late counts under today.
+- **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
 A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.

@@ -10,6 +10,7 @@ import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
+import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
 import { losingTouch } from "../src/touch.ts";
 
@@ -117,7 +118,7 @@ test("plain text keeps C# and drops Markdown", () => {
 test("the newest conversation sets when you last talked, except in a shared folder", async () => {
   const notes = await readNotes(folder, TODAY);
   // The broken note still counts as a person: a typo in one field should not hide someone.
-  assert.equal(notes.people.size, 18);
+  assert.equal(notes.people.size, 19);
   assert.equal(notes.people.get("fiona-obrien")?.lastContact, addDays(TODAY, -9));
   assert.equal(notes.people.get("mallory")?.lastContact, "2026-01-01");
   assert.equal(notes.people.get("fiona-obrien")?.links[0]?.slug, "sofia-marchetti");
@@ -150,6 +151,35 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   assert.doesNotMatch(monday.body, /Send the one-pager/);
   assert.match((await get("/?day=2")).body, /Nothing is due/);
   for (const day of ["0", "35", "99", "-1", "1.5", "x"]) assert.match((await get(`/?day=${day}`)).body, /Waiting on you/, day);
+});
+
+test("birthdays, anniversaries and death days fall on their own day", () => {
+  const person = (slug: string, fields: string, tags = "friend") =>
+    parsePerson(`---\ntags: [person, ${tags}]\nslug: ${slug}\n${fields}\n---\n`, `${slug}.md`)!;
+  const on = (people: Parameters<typeof occasions>[0], today = TODAY) =>
+    occasions(people, today, 35).flatMap((day, n) => day.map((o) => [n, o.person.slug, o.kind, o.years]));
+  assert.deepEqual(on([
+    person("a", "birthday: 1981-01-02\nanniversary: 12-31"), person("b", "deathday: 2020-02-03"), person("c", "birthday: 1981-02-04"),
+    person("month-only", "birthday: 2001-01"), person("unborn", "birthday: 2027-01-01"), person("wrong", "birthday: soon\nanniversary: 2026-13-01"),
+    person("f", "birthday: 01-01", "flist"), person("gone", "birthday: '01-01'", "friend, deceased"),
+  ]), [[0, "a", "anniversary", undefined], [1, "gone", "birthday", undefined], [2, "a", "birthday", 46], [34, "b", "deathday", 7]]);
+  const leap = [person("leap", "birthday: 2000-02-29")];
+  assert.deepEqual(on(leap, "2027-02-27"), [[1, "leap", "birthday", 27]]);
+  assert.deepEqual(on(leap, "2028-02-27"), [[2, "leap", "birthday", 28]]);
+  assert.equal(monthDay("2001-02-29"), undefined);
+});
+
+test("Today and each day show what falls on it", async () => {
+  const today = (await get("/")).body;
+  assert.match(today, /Sofia Marchetti<\/span><span class="s">Birthday, turning 38</);
+  assert.match(today, /December 31, 2 due, birthday"/);
+  assert.match(today, /January 3, 1 due, death day"/);
+  assert.doesNotMatch(today, /Anniversary, 12 years|Arthur Bell/);
+  assert.match((await get("/?day=1")).body, /Desmond Okafor<\/span><span class="s">Anniversary, 12 years</);
+  const sunday = (await get("/?day=3")).body;
+  assert.match(sunday, /Arthur Bell<\/span><span class="s">Death day, 2 years ago</);
+  assert.match((await get("/?day=5")).body, /Luc Tremblay<\/span><span class="s">Birthday</);
+  assert.match((await get("/person/arthur-bell")).body, /Death day<\/span>January 3</);
 });
 
 test("a person's page has what to know before a call", async () => {

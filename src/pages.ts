@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { LISTS } from "./lists.ts";
-import { BY_TAG, losingTouch } from "./touch.ts";
+import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
+import { BY_TAG, hasDied, losingTouch } from "./touch.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
@@ -97,6 +98,22 @@ function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: stri
   return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
+const ICONS: Record<Kind, string> = {
+  birthday: "M4 20h16v-8H4zM4 16h16M12 12V8M12 5v.01",
+  anniversary: "M9 9a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M15 4a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11",
+  deathday: "M9 21h6V11H9zM12 11V8M12 2.5c2 2.2 2 5.5 0 5.5s-2-3.3 0-5.5",
+};
+
+function occasionText({ person, kind, years }: Occasion): string {
+  const count = years && `${years} ${years === 1 ? "year" : "years"}`;
+  if (kind === "birthday") return !years ? "Birthday" : hasDied(person) ? `Birthday, born ${count} ago` : `Birthday, turning ${years}`;
+  if (kind === "anniversary") return count ? `Anniversary, ${count}` : "Anniversary";
+  return count ? `Death day, ${count} ago` : "Death day";
+}
+
+const occasionRow = (occasion: Occasion): Html =>
+  html`<li><div class="row"><svg class="sign ${occasion.kind}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[occasion.kind]}"/></svg><a class="grow" href="${personUrl(occasion.person.slug)}"><span class="t">${occasion.person.name}</span><span class="s">${occasionText(occasion)}</span></a></div></li>`;
+
 /** Enough to swipe through; more would only slow the page down. */
 const MAX_TILES = 30;
 
@@ -109,10 +126,12 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   const from = day === undefined ? "/" : `/?day=${day}`;
   // Anything late still has to be done today, so it counts under today.
   const slot = (followUp: FollowUp) => Math.max(0, daysBetween(today, followUp.due));
+  const special = occasions(notes.people.values(), today, DAYS_AHEAD);
   const week = Array.from({ length: DAYS_AHEAD }, (_, n) => {
     const date = addDays(today, n);
     const count = shown.filter((f) => !f.done && slot(f) === n).length;
-    return html`<a href="${n === 0 ? "/" : `/?day=${n}`}" ${n === (day ?? 0) && html`aria-current="date"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due"><span class="date">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b></span><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
+    const kinds = [...new Set(special[n]!.map(({ kind }) => kind === "deathday" ? "death day" : kind))];
+    return html`<a href="${n === 0 ? "/" : `/?day=${n}`}" ${n === (day ?? 0) && html`aria-current="date"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${[`${count} due`, ...kinds].join(", ")}"><span class="date">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b></span><i>${kinds.length > 0 && html`<span class="special"></span>`}${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
   const drifting = losingTouch(notes.people.values(), today);
@@ -123,6 +142,7 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
+  const rows = [...special[day ?? 0]!.map(occasionRow), ...waiting.map((f) => followUpRow(f, notes, today, from))];
   const later = day === undefined ? shown.filter((f) => slot(f) >= 7).slice(0, 5) : [];
   const date = addDays(today, day ?? 0);
   const weekday = format(date, { weekday: "long" });
@@ -132,7 +152,7 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   return page("HAL", html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div>${day !== undefined && html`<a href="/">Today</a>`}</header>
 <nav class="week" aria-label="Days">${week}</nav>
 ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
-<div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
+<div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "On this day"}</h2>${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
 }
 
@@ -164,10 +184,9 @@ const sentence = (words: string[]) => {
   return text && text[0]!.toUpperCase() + text.slice(1);
 };
 
-function birthdayText(birthday: string): string {
-  const monthDay = /(\d{2}-\d{2})$/.exec(birthday)?.[1];
-  // 2000 was a leap year, so February 29 works.
-  return monthDay && isDate(`2000-${monthDay}`) ? format(`2000-${monthDay}`, { month: "long", day: "numeric" }) : "";
+function dayText(date: string): string {
+  const on = monthDay(date);
+  return on ? format(`2000-${on.day}`, { month: "long", day: "numeric" }) : "";
 }
 
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string): string {
@@ -191,7 +210,9 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const contact: [string, Part][] = [
     ["Phone", dial ? html`<a class="link" href="tel:${dial}">${person.phone}</a>` : person.phone],
     ["Email", mailto ? html`<a class="link" href="${mailto}">${person.email}</a>` : person.email],
-    ["Birthday", birthdayText(person.birthday)],
+    ["Birthday", dayText(person.birthday)],
+    ["Anniversary", dayText(person.anniversary)],
+    ["Death day", dayText(person.deathday)],
   ];
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
