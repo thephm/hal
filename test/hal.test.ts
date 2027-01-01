@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
+import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
+import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { createApp } from "../src/server.ts";
 import { losingTouch } from "../src/touch.ts";
@@ -41,14 +43,20 @@ after(async () => {
   await rm(folder, { recursive: true });
 });
 
-function get(path: string, headers: Record<string, string> = {}, method = "GET") {
+function get(path: string, headers: Record<string, string> = {}, method = "GET", send = "") {
   return new Promise<{ status: number; body: string; headers: NodeJS.Dict<string | string[]> }>((resolve, reject) => {
     request({ port: (app.address() as AddressInfo).port, host: "127.0.0.1", path, headers, method }, (response) => {
       let body = "";
       response.setEncoding("utf8").on("data", (chunk) => (body += chunk)).on("end", () => resolve({ status: response.statusCode!, body, headers: response.headers }));
-    }).on("error", reject).end();
+    }).on("error", reject).end(send);
   });
 }
+
+const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = {}) => {
+  const host = `127.0.0.1:${(app.address() as AddressInfo).port}`;
+  return get(path, { host, origin: `http://${host}`, ...headers }, "POST", new URLSearchParams(fields).toString());
+};
+const followUpFiles = () => readdir(join(folder, "Follow-ups"));
 
 test("dates", () => {
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
@@ -91,13 +99,14 @@ slug: bikini-bottom\r
   assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993" }]);
 });
 
-test("ignores notes that aren't people and follow-ups that are done or have no date", () => {
+test("ignores notes that aren't people and follow-ups without a date", () => {
   assert.equal(parsePerson("---\ntags: [place]\n---\n", "Paris.md"), undefined);
   assert.equal(parsePerson("no frontmatter", "x.md"), undefined);
   assert.deepEqual(parseNote("---\n- a\n---\nhi"), { fields: {}, body: "hi" });
   const followUp = (extra: string) => parseFollowUp(`---\npeople: [a]\n${extra}\n---\n# Call [[A]]`, "f.md");
-  assert.deepEqual(followUp("due: 2026-12-31"), { title: "Call A", person: "a", due: TODAY });
-  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30"), undefined);
+  assert.deepEqual(followUp("due: 2026-12-31"), { id: "f", title: "Call A", person: "a", due: TODAY, done: "" });
+  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30")?.done, "2026-12-30");
+  assert.equal(followUp("due: 2026-12-31\ndone: true")?.done, "done");
   assert.equal(followUp("due: soon"), undefined);
 });
 
@@ -108,7 +117,7 @@ test("plain text keeps C# and drops Markdown", () => {
 test("the newest conversation sets when you last talked, except in a shared folder", async () => {
   const notes = await readNotes(folder, TODAY);
   // The broken note still counts as a person: a typo in one field should not hide someone.
-  assert.equal(notes.people.size, 13);
+  assert.equal(notes.people.size, 18);
   assert.equal(notes.people.get("fiona-obrien")?.lastContact, addDays(TODAY, -9));
   assert.equal(notes.people.get("mallory")?.lastContact, "2026-01-01");
   assert.equal(notes.people.get("fiona-obrien")?.links[0]?.slug, "sofia-marchetti");
@@ -131,17 +140,22 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   assert.match(all.body, /3 days late/);
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");
-  assert.match(monday.body, /Due Monday/);
+  assert.match(monday.body, /<h1>Monday<\/h1><p class="s">January 4</);
+  assert.match(monday.body, /<a href="\/">Today<\/a>/);
+  assert.doesNotMatch(monday.body, /Losing touch/);
+  assert.match((await get("/?day=1")).body, /<h1>Tomorrow<\/h1><p class="s">Friday, January 1</);
+  assert.match(all.body, /<h1>Today<\/h1><p class="s">Thursday, December 31</);
+  assert.match((await get("/?day=34")).body, /February 3/);
   assert.match(monday.body, /Introduce Priya/);
   assert.doesNotMatch(monday.body, /Send the one-pager/);
   assert.match((await get("/?day=2")).body, /Nothing is due/);
-  assert.match((await get("/?day=99")).body, /Waiting on you/);
+  for (const day of ["0", "35", "99", "-1", "1.5", "x"]) assert.match((await get(`/?day=${day}`)).body, /Waiting on you/, day);
 });
 
 test("a person's page has what to know before a call", async () => {
   const { status, body } = await get("/person/fiona-obrien");
   assert.equal(status, 200);
-  for (const text of ["Fiona O&#39;Brien", "9 days ago", "Prefers a phone call", "twelve customers", "tel:6135550116", "October 2", 'href="/person/sofia-marchetti"']) {
+  for (const text of ["Fiona O&#39;Brien", "9 days ago", "Prefers a phone call", "twelve customers", ">613-555-0116</a>", 'href="mailto:fiona-obrien@example.com">fiona-obrien@example.com</a>', "tel:6135550116", "October 2", 'href="/person/sofia-marchetti"']) {
     assert.ok(body.includes(text), text);
   }
 });
@@ -149,16 +163,156 @@ test("a person's page has what to know before a call", async () => {
 test("note contents are never treated as HTML", async () => {
   for (const path of ["/", "/person/mallory"]) {
     const { body } = await get(path);
-    assert.doesNotMatch(body, /<script|<img|<b>@|href="javascript:/);
+    assert.equal(body.split("<script").length, 2, "only HAL's own script");
+    assert.doesNotMatch(body, /<img|<b>@|href="javascript:/);
   }
 });
 
 test("answers only what it should", async () => {
   for (const path of ["/person/nobody", "/person/%E0%A4%A", "/person/..%2F..%2Fetc", "/nope"]) assert.equal((await get(path)).status, 404, path);
-  assert.equal((await get("/", {}, "POST")).status, 405);
+  assert.equal((await get("/", {}, "PUT")).status, 405);
   assert.equal((await get("/", { host: "evil.example" })).status, 421);
   assert.equal((await get("/", { host: "192.168.1.20:3000" })).status, 200);
   const font = await get("/fonts/400.woff2");
   assert.equal(font.status, 200);
   assert.match(String(font.headers["cache-control"]), /immutable/);
+});
+
+test("file names are safe, and ticking off changes only the done line", () => {
+  assert.equal(fileNameFor(TODAY, "../a\\b: what? [[x]] #y..."), `${TODAY} .. a b what x y`);
+  assert.equal(fileNameFor(TODAY, "???"), TODAY);
+  const note = "---\r\ntags: [follow-up] # mine\r\ndone:\r\ndue: 2026-12-31\r\n---\r\n\r\n# Call\r\ndone: not this\r\n";
+  const done = withDone(note, TODAY);
+  assert.equal(done, note.replace("done:\r\n", "").replace("2026-12-31\r\n---", "2026-12-31\r\ndone: 2026-12-31\r\n---"));
+  assert.equal(withDone(done, undefined), note.replace("done:\r\n", ""));
+  assert.throws(() => withDone("no frontmatter", TODAY));
+});
+
+test("a follow-up can be added, ticked off and brought back", async () => {
+  const before = (await followUpFiles()).length;
+  const fields = { title: "Lunch: <b>catch up</b>", when: "2027-01-01", date: "" };
+  const added = await post("/person/luc-tremblay/follow-up", fields);
+  assert.equal(added.status, 303);
+  assert.equal(added.headers.location, "/person/luc-tremblay");
+  await post("/person/luc-tremblay/follow-up", fields);
+  assert.equal((await followUpFiles()).length, before + 1, "a double tap saves one");
+
+  const id = "2027-01-01 Lunch b catch up b";
+  const path = join(folder, "Follow-ups", `${id}.md`);
+  const original = await readFile(path, "utf8");
+  assert.match((await get("/")).body, /Lunch: &#60;b&#62;catch up/);
+
+  const done = await post(`/follow-ups/${encodeURIComponent(id)}/done`, { from: "/?day=1" });
+  assert.equal(done.headers.location, "/?day=1");
+  const after = (await get(String(done.headers.location))).body;
+  assert.match(after, /class="row done">.*Not done after all: Lunch/);
+  assert.doesNotMatch(after, /Mark done: Lunch/);
+  assert.match(await readFile(path, "utf8"), /\ndone: 2026-12-31\n---/);
+
+  const undone = await post(`/follow-ups/${encodeURIComponent(id)}/undo`, { from: "https://evil.example" });
+  assert.equal(undone.headers.location, "/");
+  assert.match((await get("/")).body, /Mark done: Lunch/);
+  assert.equal(await readFile(path, "utf8"), original);
+  assert.ok((await followUpFiles()).every((name) => name.endsWith(".md")), "no drafts left behind");
+});
+
+test("bad or foreign forms change nothing", async () => {
+  const before = await followUpFiles();
+  const url = "/person/luc-tremblay/follow-up";
+  const good = { title: "x", when: TODAY };
+  for (const fields of [{ title: " ", when: TODAY }, { title: "x", when: "2026-12-30" }, { title: "x" }, { title: "x".repeat(201), when: TODAY }] as Record<string, string>[]) {
+    const { status, body } = await post(url, fields);
+    assert.equal(status, 400);
+    assert.match(body, /role="alert"/);
+  }
+  for (const origin of ["http://evil.example", "null", ""]) assert.equal((await post(url, good, { origin })).status, 403, origin);
+  assert.equal((await post(url, { ...good, title: "x".repeat(9000) })).status, 413);
+  assert.equal((await post("/follow-ups/..%2FPeople%2Ffiona-obrien%2FFiona%20O'Brien/done", {})).status, 404);
+  assert.equal((await post("/person/nobody/follow-up", good)).status, 404);
+  assert.deepEqual(await followUpFiles(), before);
+});
+
+test("a finished follow-up stays crossed out until the next day", () => {
+  const followUp = { id: "a", title: "Call A", person: "a", due: TODAY, done: TODAY };
+  const notes = { people: new Map(), followUps: [followUp], skipped: [] };
+  assert.match(todayPage(notes, TODAY), /row done/);
+  assert.match(todayPage(notes, TODAY), /December 31, 0 due/);
+  assert.doesNotMatch(todayPage(notes, addDays(TODAY, 1)), /Call A/);
+});
+
+test("Losing touch lists everyone up to a limit, and says how many there are", () => {
+  const people = new Map(Array.from({ length: 40 }, (_, i) =>
+    [`p${i}`, parsePerson(`---\ntags: [person, friend]\nslug: p${i}\nlast_contact: 2026-01-01\n---\n`, `p${i}.md`)!]));
+  const body = todayPage({ people, followUps: [], skipped: [] }, TODAY);
+  assert.equal(body.match(/class="tile"/g)?.length, 30);
+  assert.match(body, /30 of 40/);
+});
+
+test("changing a list touches only that tag", () => {
+  const wrap = (tags: string, nl = "\n") => ["---", "first_name: A", ...tags.split("\n"), "birthday: 05-14 # keep", "---", "", "#alist is not a tag here", ""].join(nl);
+  const block = "tags:\n  - person\n  - blist\n  - friend";
+  const cases: [string, string | undefined, string][] = [
+    [block, "alist", "tags:\n  - person\n  - alist\n  - friend"],
+    [block, undefined, "tags:\n  - person\n  - friend"],
+    ["tags:\n- person\n- friend", "clist", "tags:\n- person\n- friend\n- clist"],
+    ["tags: [person, blist, friend]", "flist", "tags: [person, flist, friend]"],
+    ["tags: [person, blist, friend]", undefined, "tags: [person, friend]"],
+    ["tags: [alist, blist, person]", undefined, "tags: [person]"],
+    ["tags: [person, alist, friend, blist]", "clist", "tags: [person, clist, friend]"],
+    ["tags: [person]", "alist", "tags: [person, alist]"],
+    ["tags: person, blist", "alist", "tags: person, alist"],
+    ["tags: [person, \"#blist\"]", "alist", "tags: [person, alist]"],
+  ];
+  for (const [from, list, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withList(wrap(from, nl), list), wrap(to, nl), `${from} to ${list}`);
+  // The tags may also be the last field.
+  assert.equal(withList("---\na: 1\ntags:\n  - person\n  - blist\n---\nhi", undefined), "---\na: 1\ntags:\n  - person\n---\nhi");
+  assert.equal(withList("---\ntags:\n  - person\n---\nhi", "alist"), "---\ntags:\n  - person\n  - alist\n---\nhi");
+  assert.throws(() => withList("---\na: 1\n---\n", "alist"));
+});
+
+test("someone can be moved between lists, and off Losing touch", async () => {
+  const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
+  const original = await readFile(path, "utf8");
+  assert.match((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
+  const moved = await post("/person/henry-whitlock/list", { list: "flist" });
+  assert.equal(moved.headers.location, "/person/henry-whitlock");
+  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
+  assert.doesNotMatch((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
+  await post("/person/henry-whitlock/list", { list: "" });
+  assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
+  assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
+  assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
+  await post("/person/henry-whitlock/list", { list: "blist" });
+  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md")), []);
+});
+
+test("a new note goes at the top of Notes and leaves the rest alone", () => {
+  const head = "---\ntags: [person]\n---\n\n# A\n\n";
+  const cases: [string, string][] = [
+    ["## Notes\n\n- old\n- older\n\n## Communications\n\n![[a/2026-01-01.md]]", "## Notes\n\n- new\n- old\n- older\n\n## Communications\n\n![[a/2026-01-01.md]]"],
+    ["## Notes\n\n-", "## Notes\n\n- new"],
+    ["## Notes\n\n- \n", "## Notes\n\n- new\n"],
+    ["## Notes\n\nSome words.\n", "## Notes\n\n- new\n\nSome words.\n"],
+    ["## Notes", "## Notes\n\n- new\n"],
+    ["## Notes\n\n## Communications\n", "## Notes\n\n- new\n\n## Communications\n"],
+    ["## Bio\n\nWords", "## Bio\n\nWords\n\n## Notes\n\n- new\n"],
+  ];
+  for (const [from, to] of cases) for (const nl of ["\n", "\r\n"]) {
+    const lines = (text: string) => (head + text).replace(/\n/g, nl);
+    assert.equal(withNote(lines(from), "new"), lines(to), JSON.stringify(from));
+  }
+});
+
+test("a note can be added from a person's page", async () => {
+  const path = join(folder, "People", "walter-kowalski", "Walter Kowalski.md");
+  const original = await readFile(path, "utf8");
+  for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/walter-kowalski/notes", { note: " Likes <b>oak</b>\n# not a heading " })).headers.location, "/person/walter-kowalski");
+  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- Likes <b>oak</b> # not a heading\n`);
+  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak/);
+  await post("/person/walter-kowalski/notes", { note: "  " });
+  assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
+  assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
+  assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
 });

@@ -1,21 +1,60 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
-import { losingTouch } from "./touch.ts";
+import { LISTS } from "./lists.ts";
+import { BY_TAG, losingTouch } from "./touch.ts";
+import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
 const ICON = "data:image/svg+xml," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 54"><rect width="54" height="54" rx="12" fill="#0d1920"/><circle cx="27" cy="27" r="16" fill="none" stroke="#2c434f" stroke-width="6"/><path d="M27 11a16 16 0 1 1-16 16" fill="none" stroke="#8fd3ff" stroke-width="6"/></svg>`);
+
+// Ticking something off or changing a list swaps the page in place, so it doesn't jump to the top or
+// fill up the Back button. The swiped rows keep their place, and a chosen day is
+// always in view. Without this script the same links and forms still work.
+const SCRIPT = `{
+const $ = (s) => document.querySelector(s), rows = [".week", ".touch"];
+const places = () => rows.map((s) => $(s)?.scrollLeft);
+const putBack = (at) => rows.forEach((s, i) => { if ($(s) && at[i] != null) $(s).scrollLeft = at[i]; });
+const week = $(".week"), day = $(".week [aria-current]");
+if (week && day) {
+  let at;
+  try { at = sessionStorage.week; sessionStorage.removeItem("week"); } catch {}
+  week.scrollLeft = at ?? day.offsetLeft - (week.clientWidth - day.offsetWidth) / 2;
+}
+addEventListener("click", (e) => {
+  if (e.target.closest(".week a")) try { sessionStorage.week = $(".week").scrollLeft; } catch {}
+});
+addEventListener("submit", async (e) => {
+  const form = e.target;
+  if (!form.matches(".swap")) return;
+  e.preventDefault();
+  const n = [...document.querySelectorAll(".swap")].indexOf(form);
+  try {
+    const answer = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+    if (!answer.ok) throw 0;
+    const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
+    const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
+    $("main").replaceWith(fresh.querySelector("main"));
+    putBack(at);
+    document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
+    document.querySelectorAll(".swap button")[n]?.focus({ preventScroll: true });
+  } catch { form.submit(); }
+});
+}`;
+/** Lets the browser run that script and no other. */
+export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPT).digest("base64")}`;
 
 /** Text that is safe to place in the page. Everything not in Html is escaped by `html`. */
 class Html {
   readonly text: string;
   constructor(text: string) { this.text = text; }
 }
-type Part = string | number | Html | undefined | false | Part[];
+type Part = string | number | Html | undefined | null | false | Part[];
 
 function render(part: Part): string {
-  if (part === undefined || part === false) return "";
+  if (part === undefined || part === null || part === false) return "";
   if (part instanceof Html) return part.text;
   if (Array.isArray(part)) return part.map(render).join("");
   return String(part).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -26,7 +65,7 @@ const html = (strings: TemplateStringsArray, ...parts: Part[]): Html =>
 const personUrl = (slug: string) => `/person/${encodeURIComponent(slug)}`;
 
 function page(title: string, body: Html): string {
-  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1920"><link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main></body></html>`.text;
+  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1920"><link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
 }
 
 function face(name: string): Html {
@@ -41,37 +80,83 @@ function dueClass(due: string, today: string): string {
   return days < 0 ? "late" : days < 2 ? "soon" : "";
 }
 
-function followUpRow(followUp: FollowUp, notes: Notes, today: string): Html {
+const dueTag = (followUp: FollowUp, today: string) => followUp.done
+  ? html`<span class="tag">Done</span>`
+  : html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
+
+const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
+const tick = (followUp: FollowUp, from: string) =>
+  html`<form class="swap" method="post" action="${followUpUrl(followUp.id, followUp.done ? "undo" : "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
+
+/** Finished ones stay in place, crossed out, until the day is over. */
+const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !f.done || f.done === today);
+
+function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
-  const words = html`<span><span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span></span><span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
-  return html`<li>${person ? html`<a class="row" href="${personUrl(person.slug)}">${words}</a>` : html`<div class="row">${words}</div>`}</li>`;
+  const words = html`<span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span>`;
+  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
-/** `day` is 0 to 6 days from today, or undefined for everything waiting. */
+/** Enough to swipe through; more would only slow the page down. */
+const MAX_TILES = 30;
+
+/** How far ahead the dates go; just past "Next month" on the follow-up form. */
+export const DAYS_AHEAD = 35;
+
+/** With no `day`, everything waiting; otherwise only what is due that many days from today. */
 export function todayPage(notes: Notes, today: string, day?: number): string {
+  const shown = showing(notes, today);
+  const from = day === undefined ? "/" : `/?day=${day}`;
   // Anything late still has to be done today, so it counts under today.
   const slot = (followUp: FollowUp) => Math.max(0, daysBetween(today, followUp.due));
-  const week = Array.from({ length: 7 }, (_, n) => {
+  const week = Array.from({ length: DAYS_AHEAD }, (_, n) => {
     const date = addDays(today, n);
-    const count = notes.followUps.filter((f) => slot(f) === n).length;
-    return html`<a href="${day === n ? "/" : `/?day=${n}`}" ${day === n && html`aria-current="true"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
+    const count = shown.filter((f) => !f.done && slot(f) === n).length;
+    return html`<a href="${n === 0 ? "/" : `/?day=${n}`}" ${n === (day ?? 0) && html`aria-current="date"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due"><span class="date">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b></span><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
-  const tiles = losingTouch(notes.people.values(), today).slice(0, 3).map(({ person, days, allowed }) => {
+  const drifting = losingTouch(notes.people.values(), today);
+  const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
     // The ring drains the longer it has been: full when just due, a third left at three times over.
     const left = (138.2 * allowed) / days;
     return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today)}</span></a></li>`;
   });
 
-  const waiting = notes.followUps.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
-  const later = day === undefined ? notes.followUps.filter((f) => slot(f) >= 7).slice(0, 5) : [];
-  const heading = day === undefined ? "Waiting on you" : day === 0 ? "Due today" : `Due ${format(addDays(today, day), { weekday: "long" })}`;
+  const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
+  const later = day === undefined ? shown.filter((f) => slot(f) >= 7).slice(0, 5) : [];
+  const date = addDays(today, day ?? 0);
+  const weekday = format(date, { weekday: "long" });
+  const monthDay = format(date, { month: "long", day: "numeric" });
+  const title = day === undefined ? "Today" : day === 1 ? "Tomorrow" : weekday;
 
-  return page("HAL", html`<h1>Today</h1>
-<nav class="week" aria-label="This week">${week}</nav>
-${tiles.length > 0 && html`<section><h2>Losing touch</h2><ul class="touch">${tiles}</ul></section>`}
-<div class="columns"><section class="panel"><h2>${heading}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
-${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today))}</ul></section>`}</div>`);
+  return page("HAL", html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div>${day !== undefined && html`<a href="/">Today</a>`}</header>
+<nav class="week" aria-label="Days">${week}</nav>
+${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
+<div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
+${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div>`);
+}
+
+/** The buttons that move someone between lists; tapping the one they're on takes them off it. */
+function listPanel(person: Person): Html {
+  const current = LISTS.find((list) => person.tags.includes(list.tag));
+  const limit = (tag: string) => BY_TAG.find(([name]) => name === tag)?.[1];
+  return html`<section class="panel lists"><h2>List</h2>
+<div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
+<p class="s">${current?.meaning ?? "Not on a list yet."}</p>
+<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
+<p>Losing touch uses them too. It reminds you about A-listers after ${limit("alist")} days and B-listers after ${limit("blist")}, and never about F-listers.</p></div></details></section>`;
+}
+
+const NOTES_SHOWN = 5;
+
+function notesPanel(person: Person): Html {
+  const note = (text: string) => html`<li>${text}</li>`;
+  const more = person.notes.slice(NOTES_SHOWN);
+  const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
+  return html`<section class="panel notes"><h2>Notes</h2>
+<form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
+<ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
+${more.length > 0 && html`<details class="more"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
 }
 
 const sentence = (words: string[]) => {
@@ -86,13 +171,16 @@ function birthdayText(birthday: string): string {
 }
 
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string): string {
-  const followUps = notes.followUps.filter((f) => f.person === person.slug);
-  const next = followUps[0];
+  const from = personUrl(person.slug);
+  const followUps = showing(notes, today).filter((f) => f.person === person.slug);
+  const next = followUps.find((f) => !f.done);
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
   const email = /^[^\s@]+@[^\s@]+$/.test(person.email) ? person.email : "";
+  const mailto = email && `mailto:${encodeURIComponent(email).replace("%40", "@")}`;
   const actions = [
     dial && html`<a href="tel:${dial}">Call</a><a href="sms:${dial}">Text</a>`,
-    email && html`<a href="mailto:${encodeURIComponent(email).replace("%40", "@")}">Email</a>`,
+    email && html`<a href="${mailto}">Email</a>`,
+    html`<a href="${from}/follow-up">Follow up</a>`,
   ].filter(Boolean) as Html[];
   const facts: [string, string][] = [
     ["Last talked", person.lastContact ? agoText(person.lastContact, today) : "No record"],
@@ -100,32 +188,48 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
     ["Good at", sentence(person.skills.slice(0, 3))],
     ["Likes", sentence(person.interests.slice(0, 3))],
   ];
-  const about: [string, string][] = [
+  const contact: [string, Part][] = [
+    ["Phone", dial ? html`<a class="link" href="tel:${dial}">${person.phone}</a>` : person.phone],
+    ["Email", mailto ? html`<a class="link" href="${mailto}">${person.email}</a>` : person.email],
     ["Birthday", birthdayText(person.birthday)],
-    ["Latest news", person.lifeEvents.toSorted().at(-1)?.replace(/^(\d{4}-\d{2}-\d{2}):\s*(.*)$/, (all, date: string, what: string) =>
-      isDate(date) ? `${what} (${format(date, { month: "short", year: "numeric" })})` : all) ?? ""],
-    ["Phone", person.phone],
-    ["Email", person.email],
   ];
-  const known = (pairs: [string, string][]) => pairs.filter(([, value]) => value);
+  const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, html`<a class="back" href="/">Back to Today</a>
 <header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
-${actions.length > 0 && html`<div class="actions">${actions}</div>`}
+<div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
-${person.notes.length > 0 && html`<section class="panel"><p class="s">Remember</p>${person.notes.slice(0, 3).map((note) => html`<p class="big">${note}</p>`)}</section>`}
+${listPanel(person)}
+${notesPanel(person)}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
-${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row"><span class="t">${f.title}</span><span class="tag ${dueClass(f.due, today)}">${dueText(f.due, today)}</span></div></li>`)}</ul></section>`}
+${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links.map((link) => {
-    const inside = html`${face(link.name)}<span class="t">${link.name}</span>${link.closeness ? html`<span class="bar"><span style="width:${link.closeness}%"></span></span>` : html`<span></span>`}<span class="s">${link.role}</span>`;
+    const inside = html`${face(link.name)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
 ${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((p) => html`<li><div class="row"><span><span class="t">${p.title}</span><span class="s">${p.where}</span></span><span class="tag">${p.when}</span></div></li>`)}</ul></section>`}
-${known(about).length > 0 && html`<section class="panel"><h2>About</h2><ul>${known(about).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
+${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
+}
+
+export interface Draft { title: string; when: string; date: string; problem?: string }
+
+export function followUpPage(person: Person, today: string, draft?: Draft): string {
+  const url = personUrl(person.slug);
+  const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
+  const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
+  return page(`Follow up with ${person.name}`, html`<a class="back" href="${url}">Back to ${person.first}</a>
+<h1>Follow up with ${person.first}</h1>
+<form class="panel stack" method="post" action="${url}/follow-up">
+${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
+<label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
+<fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
+<label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
+<button class="save">Save follow-up</button>
+</form>`);
 }
 
 export const notFoundPage = (): string =>

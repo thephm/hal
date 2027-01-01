@@ -17,17 +17,18 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL only reads the notes. It re-reads them in the background, at most once a minute, when a page is opened.
+HAL writes files in the `Follow-ups` folder. In a person's note it changes only two things: the `alist` to `flist` tag when you move them to another list, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 ## What it reads
 
 People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<slug>/<Name>.md` for the person, with dated files such as `2026-12-31.md` beside it for conversations.
 
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
-- **Losing touch** lists people past their limit: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
-- **Remember** is the first three bullets under `## Notes`.
+- **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
+- **The dates** go five weeks ahead. Anything late counts under today.
+- **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
-A follow-up is one file in `Follow-ups`. HAL can't create these yet.
+A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.
 
 ```
 ---
@@ -39,7 +40,7 @@ due: 2026-12-31
 # Call about the pilot customer list
 ```
 
-Adding a `done` date hides it.
+Ticking it off adds a `done` date, and it stays on the page, crossed out, until the day is over. Tapping the circle again takes the date away. Nothing is ever deleted.
 
 ## Checking a change
 
