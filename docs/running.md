@@ -17,7 +17,7 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL writes two things: files in the `Follow-ups` folder, and the `alist` to `flist` tag in a person's note when you move them to another list. It changes nothing else in the note, and refuses if it can't be sure of that. It re-reads everything in the background, at most once a minute, when a page is opened.
+HAL writes files in the `Follow-ups` folder. In a person's note it changes only two things: the `alist` to `flist` tag when you move them to another list, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 ## What it reads
 
@@ -26,7 +26,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
 - **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `friend` 60, `blist` 120. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`.
 - **The dates** go five weeks ahead. Anything late counts under today.
-- **Remember** is the first three bullets under `## Notes`.
+- **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
 A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.
 

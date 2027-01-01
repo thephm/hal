@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDone, withList } from "../src/write.ts";
+import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
@@ -286,4 +286,33 @@ test("someone can be moved between lists, and off Losing touch", async () => {
   assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
   await post("/person/henry-whitlock/list", { list: "blist" });
   assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md")), []);
+});
+
+test("a new note goes at the top of Notes and leaves the rest alone", () => {
+  const head = "---\ntags: [person]\n---\n\n# A\n\n";
+  const cases: [string, string][] = [
+    ["## Notes\n\n- old\n- older\n\n## Communications\n\n![[a/2026-01-01.md]]", "## Notes\n\n- new\n- old\n- older\n\n## Communications\n\n![[a/2026-01-01.md]]"],
+    ["## Notes\n\n-", "## Notes\n\n- new"],
+    ["## Notes\n\n- \n", "## Notes\n\n- new\n"],
+    ["## Notes\n\nSome words.\n", "## Notes\n\n- new\n\nSome words.\n"],
+    ["## Notes", "## Notes\n\n- new\n"],
+    ["## Notes\n\n## Communications\n", "## Notes\n\n- new\n\n## Communications\n"],
+    ["## Bio\n\nWords", "## Bio\n\nWords\n\n## Notes\n\n- new\n"],
+  ];
+  for (const [from, to] of cases) for (const nl of ["\n", "\r\n"]) {
+    const lines = (text: string) => (head + text).replace(/\n/g, nl);
+    assert.equal(withNote(lines(from), "new"), lines(to), JSON.stringify(from));
+  }
+});
+
+test("a note can be added from a person's page", async () => {
+  const path = join(folder, "People", "walter-kowalski", "Walter Kowalski.md");
+  const original = await readFile(path, "utf8");
+  for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/walter-kowalski/notes", { note: " Likes <b>oak</b>\n# not a heading " })).headers.location, "/person/walter-kowalski");
+  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- Likes <b>oak</b> # not a heading\n`);
+  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak/);
+  await post("/person/walter-kowalski/notes", { note: "  " });
+  assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
+  assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
+  assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
 });

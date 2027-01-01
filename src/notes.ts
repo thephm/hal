@@ -69,7 +69,7 @@ export function plain(markdown: string): string {
     .trim();
 }
 
-function bullets(body: string, heading: string): string[] {
+export function bullets(body: string, heading: string): string[] {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim().toLowerCase() === `## ${heading}`);
   if (start < 0) return [];

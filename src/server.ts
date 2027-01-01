@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
-import { addFollowUp, MAX_TITLE, setDone, setList } from "./write.ts";
+import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
 import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
@@ -128,6 +128,24 @@ export async function createApp(folder: string, today: () => string = localToday
         if (person) person.tags = [...person.tags.filter((tag) => !isList(tag)), ...(list ? [list] : [])];
       });
       return goTo(`/person/${encodeURIComponent(moving.slug)}`);
+    }
+
+    const noted = /^\/person\/([^/]+)\/notes$/.exec(path)?.[1];
+    const about = noted ? notes.people.get(safeDecode(noted)) : undefined;
+    if (about) {
+      const note = field("note");
+      const words = plain(note);
+      if (note.length > MAX_NOTE) return void response.writeHead(413, HEADERS).end();
+      if (words) {
+        await change(async () => {
+          const person = notes.people.get(about.slug);
+          // A double tap sends the form twice; save it once.
+          if (!person || person.notes[0] === words) return;
+          await addNote(person.path, note);
+          person.notes = [words, ...person.notes];
+        });
+      }
+      return goTo(`/person/${encodeURIComponent(about.slug)}`);
     }
 
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];

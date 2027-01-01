@@ -4,7 +4,7 @@ import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.
 import type { FollowUp, Notes, Person } from "./notes.ts";
 import { LISTS } from "./lists.ts";
 import { BY_TAG, losingTouch } from "./touch.ts";
-import { MAX_TITLE } from "./write.ts";
+import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
 const ICON = "data:image/svg+xml," + encodeURIComponent(
@@ -35,10 +35,10 @@ addEventListener("submit", async (e) => {
     const answer = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
     if (!answer.ok) throw 0;
     const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
-    const at = places(), open = $("details")?.open;
+    const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
-    if (open) $("details").open = true;
+    document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
     document.querySelectorAll(".swap button")[n]?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
@@ -51,10 +51,10 @@ class Html {
   readonly text: string;
   constructor(text: string) { this.text = text; }
 }
-type Part = string | number | Html | undefined | false | Part[];
+type Part = string | number | Html | undefined | null | false | Part[];
 
 function render(part: Part): string {
-  if (part === undefined || part === false) return "";
+  if (part === undefined || part === null || part === false) return "";
   if (part instanceof Html) return part.text;
   if (Array.isArray(part)) return part.map(render).join("");
   return String(part).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -147,6 +147,18 @@ function listPanel(person: Person): Html {
 <p>Losing touch uses them too. It reminds you about A people after ${limit("alist")} days and B people after ${limit("blist")}, and never about F.</p></div></details></section>`;
 }
 
+const NOTES_SHOWN = 5;
+
+function notesPanel(person: Person): Html {
+  const note = (text: string) => html`<li>${text}</li>`;
+  const more = person.notes.slice(NOTES_SHOWN);
+  const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
+  return html`<section class="panel notes"><h2>Notes</h2>
+<form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
+<ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
+${more.length > 0 && html`<details class="more"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
+}
+
 const sentence = (words: string[]) => {
   const text = words.map((word) => word.replace(/-/g, " ")).join(", ");
   return text && text[0]!.toUpperCase() + text.slice(1);
@@ -176,12 +188,10 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
     ["Good at", sentence(person.skills.slice(0, 3))],
     ["Likes", sentence(person.interests.slice(0, 3))],
   ];
-  const about: [string, Part][] = [
-    ["Birthday", birthdayText(person.birthday)],
-    ["Latest news", person.lifeEvents.toSorted().at(-1)?.replace(/^(\d{4}-\d{2}-\d{2}):\s*(.*)$/, (all, date: string, what: string) =>
-      isDate(date) ? `${what} (${format(date, { month: "short", year: "numeric" })})` : all) ?? ""],
+  const contact: [string, Part][] = [
     ["Phone", dial ? html`<a class="link" href="tel:${dial}">${person.phone}</a>` : person.phone],
     ["Email", mailto ? html`<a class="link" href="${mailto}">${person.email}</a>` : person.email],
+    ["Birthday", birthdayText(person.birthday)],
   ];
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
@@ -191,7 +201,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${listPanel(person)}
-${person.notes.length > 0 && html`<section class="panel"><p class="s">Remember</p>${person.notes.slice(0, 3).map((note) => html`<p class="big">${note}</p>`)}</section>`}
+${notesPanel(person)}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
 ${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
@@ -201,7 +211,7 @@ ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links
   })}</ul></section>`}
 </div><div class="stack">
 ${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((p) => html`<li><div class="row"><span><span class="t">${p.title}</span><span class="s">${p.where}</span></span><span class="tag">${p.when}</span></div></li>`)}</ul></section>`}
-${known(about).length > 0 && html`<section class="panel"><h2>About</h2><ul>${known(about).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
+${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
 }
 

@@ -1,12 +1,14 @@
-// The only code that writes to the notes folder: the files in Follow-ups, and the
-// list tag in a person's note.
+// The only code that writes to the notes folder: the files in Follow-ups, and in a
+// person's note the list tag and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { isList } from "./lists.ts";
+import { bullets, parseNote } from "./notes.ts";
 
 export const MAX_TITLE = 200;
+export const MAX_NOTE = 1000;
 
 /** A file name that Windows, Android and Obsidian links all accept. */
 export function fileNameFor(due: string, title: string): string {
@@ -114,4 +116,37 @@ export function withList(text: string, list: string | undefined): string {
 
 export function setList(path: string, list: string | undefined): Promise<void> {
   return replaceNote(path, (text) => withList(text, list));
+}
+
+/** Adds a bullet at the top of "## Notes", or starts that section at the end of the file. */
+export function withNote(text: string, note: string): string {
+  const { body } = parseNote(text);
+  const head = text.slice(0, text.length - body.length);
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = body.split(/\r?\n/);
+  const bullet = `- ${note}`;
+  const heading = lines.findIndex((line) => line.trim().toLowerCase() === "## notes");
+  let after: string;
+  if (heading < 0) {
+    after = `${body.trimEnd()}${body.trim() ? newline + newline : ""}## Notes${newline}${newline}${bullet}${newline}`;
+  } else {
+    let at = heading + 1;
+    while (at < lines.length && !lines[at]!.trim()) at++;
+    const next = lines[at] ?? "";
+    // The template leaves an empty bullet; fill it in. Otherwise go above what is there.
+    const offset = (line: number) => body.split(/(?<=\n)/).slice(0, line).join("").length;
+    if (/^[-*]\s*$/.test(next) && at < lines.length) after = body.slice(0, offset(at)) + bullet + body.slice(offset(at) + next.length);
+    else if (/^[-*] /.test(next)) after = body.slice(0, offset(at)) + bullet + newline + body.slice(offset(at));
+    else {
+      const start = offset(heading) + lines[heading]!.length;
+      after = `${body.slice(0, start)}${newline}${newline}${bullet}${body.slice(start) || newline}`;
+    }
+  }
+  const expected = [note, ...bullets(body, "notes")];
+  if (JSON.stringify(bullets(after, "notes")) !== JSON.stringify(expected)) throw new Error("Could not add the note safely");
+  return head + after;
+}
+
+export function addNote(path: string, note: string): Promise<void> {
+  return replaceNote(path, (text) => withNote(text, note));
 }

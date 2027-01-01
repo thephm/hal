@@ -75,18 +75,23 @@ legend{padding:0 0 6px;font-weight:500}
 .save{min-height:48px;border-radius:6px;background:var(--blue);color:var(--ground);font-weight:600}
 .lists{position:relative}
 /* The ? sits beside the heading, and its answer opens below the letters so they stay put. */
-summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--blue)}
+.lists summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--blue)}
 summary::-webkit-details-marker{display:none}
-summary::before{content:"";position:absolute;width:24px;height:24px;border:2px solid currentColor;border-radius:50%}
-summary:focus-visible{outline:3px solid var(--soon);outline-offset:-2px;border-radius:6px}
+.lists summary::before{content:"";position:absolute;width:24px;height:24px;border:2px solid currentColor;border-radius:50%}
+.lists summary:focus-visible{outline:3px solid var(--soon);outline-offset:-2px;border-radius:6px}
 .why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .letters{display:flex;gap:6px;padding:8px 0}
 .letters form{flex:1 1 0}
 .letters button{width:100%;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
 .letters [aria-pressed=true]{background:var(--list);color:var(--on,var(--ground))}
 .alist{--list:#3df08f}.blist{--list:#36c97c}.clist{--list:#33a56b}.dlist{--list:#38805b;--on:#fff}.elist{--list:#93a3ab}.flist{--list:#ff6b5e}
-.big{font-size:17px}
-.big+.big{padding-top:8px}
+.more summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
+.add{display:flex;gap:8px;padding:6px 0}
+.add input{flex:1 1 auto;min-height:44px;padding:0 14px;border:1px solid #6f8894;border-radius:6px;background:var(--ground);font-size:16px}
+.add input::placeholder{color:var(--soft)}
+.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--raised);font-weight:600}
+.notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.notes li+li{border-top:1px solid var(--line)}
 .tie{display:flex;gap:12px;align-items:center;min-height:56px}
 .tie .t,.tie .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{flex:none;width:72px;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
