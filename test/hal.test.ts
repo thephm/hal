@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { request, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
+import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
+import { writeSampleNotes } from "../src/sample.ts";
+import { createApp } from "../src/server.ts";
+import { losingTouch } from "../src/touch.ts";
+
+const TODAY = "2026-12-31";
+let folder: string;
+let app: Server;
+
+before(async () => {
+  folder = await mkdtemp(join(tmpdir(), "hal-test-"));
+  await writeSampleNotes(folder, TODAY);
+  const odd = join(folder, "People", "others");
+  await mkdir(odd);
+  await writeFile(join(odd, "Mallory Script.md"), `---
+tags: [person, friend]
+first_name: <script>alert(1)</script>
+slug: mallory
+mobile: 'javascript:alert(1)'
+email: '"><b>@example.com'
+last_contact: 2026-01-01
+---
+## Notes
+- <img src=x onerror=alert(1)>
+`);
+  await writeFile(join(odd, "Broken.md"), "---\ntags: [person\nfirst_name: : x\n---\n");
+  await writeFile(join(odd, "2026-12-30.md"), "---\ntags: [chat]\n---\nNot about anyone in particular.");
+  app = await createApp(folder, () => TODAY);
+  await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
+});
+after(async () => {
+  app.close();
+  await rm(folder, { recursive: true });
+});
+
+function get(path: string, headers: Record<string, string> = {}, method = "GET") {
+  return new Promise<{ status: number; body: string; headers: NodeJS.Dict<string | string[]> }>((resolve, reject) => {
+    request({ port: (app.address() as AddressInfo).port, host: "127.0.0.1", path, headers, method }, (response) => {
+      let body = "";
+      response.setEncoding("utf8").on("data", (chunk) => (body += chunk)).on("end", () => resolve({ status: response.statusCode!, body, headers: response.headers }));
+    }).on("error", reject).end();
+  });
+}
+
+test("dates", () => {
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(daysBetween("2026-03-07", "2026-03-09"), 2);
+  assert.ok(!isDate("2026-02-30"));
+  assert.ok(!isDate("2026-13-01"));
+  assert.deepEqual(["2026-12-28", "2026-12-30", TODAY, "2027-01-01", "2027-01-03", "2027-01-12"].map((d) => dueText(d, TODAY)),
+    ["3 days late", "1 day late", "Today", "Tomorrow", "Sunday", "Jan 12"]);
+  assert.deepEqual([0, 1, 13, 14, 69, 70, 729, 800].map((n) => agoText(addDays(TODAY, -n), TODAY)),
+    ["Today", "Yesterday", "13 days ago", "2 weeks ago", "9 weeks ago", "2 months ago", "23 months ago", "2 years ago"]);
+});
+
+test("reads a person written the way hal_md writes one", () => {
+  const person = parsePerson(`---\r
+tags:\r
+  - person\r
+  - friend\r
+aliases: \r
+  - \r
+first_name: Bikini\r
+last_name: Bottom\r
+slug: bikini-bottom\r
+---\r
+\r
+# Bikini Bottom\r
+\r
+## People\r
+\r
+- [[Patrick Star|Patrick]] - met at work #friend #very-strong\r
+- \r
+\r
+## Positions\r
+\r
+- Fry Cook, [[Krab, Inc.]], [[Bikini Bottom]], 1990 to 1993 #quit\r
+`, "Bikini Bottom.md");
+  assert.ok(person);
+  assert.equal(person.name, "Bikini Bottom");
+  assert.deepEqual(person.aliases, ["Bikini Bottom"]);
+  assert.deepEqual(person.links, [{ name: "Patrick Star", role: "Met at work", closeness: 100 }]);
+  assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993" }]);
+});
+
+test("ignores notes that aren't people and follow-ups that are done or have no date", () => {
+  assert.equal(parsePerson("---\ntags: [place]\n---\n", "Paris.md"), undefined);
+  assert.equal(parsePerson("no frontmatter", "x.md"), undefined);
+  assert.deepEqual(parseNote("---\n- a\n---\nhi"), { fields: {}, body: "hi" });
+  const followUp = (extra: string) => parseFollowUp(`---\npeople: [a]\n${extra}\n---\n# Call [[A]]`, "f.md");
+  assert.deepEqual(followUp("due: 2026-12-31"), { title: "Call A", person: "a", due: TODAY });
+  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30"), undefined);
+  assert.equal(followUp("due: soon"), undefined);
+});
+
+test("plain text keeps C# and drops Markdown", () => {
+  assert.equal(plain("**Knows** C# and [[x/y|Go]] ![[a.md]] #current [site](http://a.b)"), "Knows C# and Go site");
+});
+
+test("the newest conversation sets when you last talked, except in a shared folder", async () => {
+  const notes = await readNotes(folder, TODAY);
+  // The broken note still counts as a person: a typo in one field should not hide someone.
+  assert.equal(notes.people.size, 13);
+  assert.equal(notes.people.get("fiona-obrien")?.lastContact, addDays(TODAY, -9));
+  assert.equal(notes.people.get("mallory")?.lastContact, "2026-01-01");
+  assert.equal(notes.people.get("fiona-obrien")?.links[0]?.slug, "sofia-marchetti");
+});
+
+test("losing touch follows keep_in_touch, then tags, and leaves some people out", () => {
+  const person = (slug: string, tags: string, days: number, more = "") =>
+    parsePerson(`---\ntags: [person, ${tags}]\nslug: ${slug}\nlast_contact: ${addDays(TODAY, -days)}\n${more}\n---\n`, `${slug}.md`)!;
+  const people = [
+    person("ok", "friend", 60), person("late", "friend", 61), person("own", "friend", 40, "keep_in_touch: 10"),
+    person("untagged", "colleague", 900), person("gone", "friend, deceased", 900), person("ex", "ex, friend", 900),
+  ];
+  assert.deepEqual(losingTouch(people, TODAY).map((d) => d.person.slug), ["own", "late"]);
+});
+
+test("Today shows follow-ups and people, and can show one day", async () => {
+  const all = await get("/");
+  assert.equal(all.status, 200);
+  assert.match(all.body, /Losing touch/);
+  assert.match(all.body, /3 days late/);
+  assert.match(all.body, /Coming up/);
+  const monday = await get("/?day=4");
+  assert.match(monday.body, /Due Monday/);
+  assert.match(monday.body, /Introduce Priya/);
+  assert.doesNotMatch(monday.body, /Send the one-pager/);
+  assert.match((await get("/?day=2")).body, /Nothing is due/);
+  assert.match((await get("/?day=99")).body, /Waiting on you/);
+});
+
+test("a person's page has what to know before a call", async () => {
+  const { status, body } = await get("/person/fiona-obrien");
+  assert.equal(status, 200);
+  for (const text of ["Fiona O&#39;Brien", "9 days ago", "Prefers a phone call", "twelve customers", "tel:6135550116", "October 2", 'href="/person/sofia-marchetti"']) {
+    assert.ok(body.includes(text), text);
+  }
+});
+
+test("note contents are never treated as HTML", async () => {
+  for (const path of ["/", "/person/mallory"]) {
+    const { body } = await get(path);
+    assert.doesNotMatch(body, /<script|<img|<b>@|href="javascript:/);
+  }
+});
+
+test("answers only what it should", async () => {
+  for (const path of ["/person/nobody", "/person/%E0%A4%A", "/person/..%2F..%2Fetc", "/nope"]) assert.equal((await get(path)).status, 404, path);
+  assert.equal((await get("/", {}, "POST")).status, 405);
+  assert.equal((await get("/", { host: "evil.example" })).status, 421);
+  assert.equal((await get("/", { host: "192.168.1.20:3000" })).status, 200);
+  const font = await get("/fonts/400.woff2");
+  assert.equal(font.status, 200);
+  assert.match(String(font.headers["cache-control"]), /immutable/);
+});

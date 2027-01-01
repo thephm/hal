@@ -1,0 +1,230 @@
+// Reads a folder of Markdown notes laid out the way hal_md does it:
+//   People/<slug>/<Name>.md              the person
+//   People/<slug>/YYYY-MM-DD[ - x].md    one conversation
+//   Follow-ups/*.md                      something to do for someone
+// Nothing here writes to the folder.
+import { readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { parseDocument } from "yaml";
+import { isDate } from "./dates.ts";
+
+export interface Link { name: string; slug?: string; role: string; closeness?: number }
+export interface Position { title: string; where: string; when: string }
+export interface Person {
+  slug: string;
+  name: string;
+  first: string;
+  tags: string[];
+  title: string;
+  city: string;
+  phone: string;
+  email: string;
+  birthday: string;
+  skills: string[];
+  interests: string[];
+  aliases: string[];
+  notes: string[];
+  lifeEvents: string[];
+  links: Link[];
+  positions: Position[];
+  /** Days that may pass between conversations, from `keep_in_touch`. */
+  keepInTouch?: number;
+  lastContact?: string;
+  /** The newest conversation file, read only when the person's page opens. */
+  lastFile?: string;
+}
+export interface FollowUp { title: string; person: string; due: string }
+export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
+
+const CONVERSATION = /^(\d{4}-\d{2}-\d{2})(?:\s-\s.*)?\.md$/;
+const CLOSENESS: Record<string, number> = { "very-strong": 100, strong: 75, medium: 50, weak: 25 };
+
+type Fields = Record<string, unknown>;
+
+export function parseNote(text: string): { fields: Fields; body: string } {
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) return { fields: {}, body: text };
+  const fields: unknown = parseDocument(match[1]!, { logLevel: "silent" }).toJS();
+  const isMap = fields !== null && typeof fields === "object" && !Array.isArray(fields);
+  return { fields: isMap ? (fields as Fields) : {}, body: text.slice(match[0].length) };
+}
+
+const one = (value: unknown): string =>
+  typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+const many = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value]).map(one).filter(Boolean);
+
+/** Markdown to plain text: links become their words; tags and embeds go. */
+export function plain(markdown: string): string {
+  return markdown
+    .replace(/!\[\[.*?\]\]|!\[.*?\]\(.*?\)/g, "")
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(^|\s)#[a-z][\w/-]*/gi, "$1")
+    .replace(/[*`]|^>\s?/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function bullets(body: string, heading: string): string[] {
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim().toLowerCase() === `## ${heading}`);
+  if (start < 0) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^##? /.test(line));
+  return (end < 0 ? rest : rest.slice(0, end))
+    .flatMap((line) => /^[-*] +(.+)$/.exec(line)?.[1]?.trim() ?? []);
+}
+
+const hashtags = (text: string): string[] => [...text.matchAll(/(?:^|\s)#([\w-]+)/g)].map((m) => m[1]!.toLowerCase());
+
+function parseLink(line: string): Link | undefined {
+  const match = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/.exec(line);
+  if (!match) return undefined;
+  const tags = hashtags(line);
+  const strength = tags.find((tag) => tag in CLOSENESS);
+  const words = plain(line.replace(match[0], "")).replace(/^[-–, ]+/, "");
+  const role = words || (tags.find((tag) => tag !== strength) ?? "").replace(/-/g, " ");
+  return {
+    name: basename(match[1]!.trim()),
+    role: role && role[0]!.toUpperCase() + role.slice(1),
+    ...(strength && { closeness: CLOSENESS[strength] }),
+  };
+}
+
+function parsePosition(line: string): Position {
+  // Commas inside [[ ]] belong to the name.
+  const parts = line.split(/,(?![^[]*\]\])/).map(plain).filter(Boolean);
+  const last = parts.at(-1) ?? "";
+  const when = parts.length > 1 && /\d{4}/.test(last) ? parts.pop()! : "";
+  return { title: parts[0] ?? "", where: parts.slice(1).join(", "), when };
+}
+
+export function parsePerson(text: string, fileName: string): Person | undefined {
+  const { fields, body } = parseNote(text);
+  const tags = many(fields.tags).map((tag) => tag.replace(/^#/, "").toLowerCase());
+  if (!tags.includes("person")) return undefined;
+  const fileTitle = basename(fileName, ".md");
+  const name = [one(fields.first_name), one(fields.last_name)].filter(Boolean).join(" ") || fileTitle;
+  const keepInTouch = Number(one(fields.keep_in_touch));
+  const lastContact = one(fields.last_contact);
+  return {
+    slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
+    name,
+    first: one(fields.first_name) || name.split(" ")[0]!,
+    tags,
+    title: one(fields.title),
+    city: one(fields.city),
+    phone: one(fields.mobile) || one(fields.phone),
+    email: one(fields.email),
+    birthday: one(fields.birthday),
+    skills: many(fields.skills),
+    interests: many(fields.interests),
+    aliases: [...many(fields.aliases), fileTitle],
+    notes: bullets(body, "notes").map(plain).filter(Boolean),
+    lifeEvents: bullets(body, "life events").map(plain).filter(Boolean),
+    links: bullets(body, "people").flatMap((line) => parseLink(line) ?? []),
+    positions: bullets(body, "positions").map(parsePosition).filter((p) => p.title),
+    ...(keepInTouch > 0 && { keepInTouch }),
+    ...(isDate(lastContact) && { lastContact }),
+  };
+}
+
+export function parseFollowUp(text: string, fileName: string): FollowUp | undefined {
+  const { fields, body } = parseNote(text);
+  const due = one(fields.due);
+  const person = many(fields.people)[0];
+  if (fields.done || !person || !isDate(due)) return undefined;
+  const heading = /^# (.+)$/m.exec(body)?.[1];
+  return { title: plain(heading ?? basename(fileName, ".md")), person, due };
+}
+
+/** The opening words of a conversation, for the person's page. */
+export async function readLastConversation(person: Person): Promise<string> {
+  if (!person.lastFile) return "";
+  const text = await readFile(person.lastFile, "utf8").catch(() => "");
+  const words = plain(parseNote(text).body.replace(/^#+ .*$/gm, ""));
+  return words.length > 280 ? words.slice(0, 280).replace(/\s+\S*$/, "") + "…" : words;
+}
+
+async function list(folder: string) {
+  try {
+    return await readdir(folder, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+/** Runs `work` over `items` a few at a time, so thousands of notes don't exhaust file handles. */
+async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<void> {
+  const queue = items.values();
+  await Promise.all(Array.from({ length: 32 }, async () => { for (const item of queue) await work(item); }));
+}
+
+export async function readNotes(folder: string, today: string): Promise<Notes> {
+  const notes: Notes = { people: new Map(), followUps: [], skipped: [] };
+  const peopleFolder = join(folder, "People");
+  const entries = await list(peopleFolder);
+  if (!entries.length) throw new Error(`No people found in ${peopleFolder}`);
+  const found: { path: string; person: Person }[] = [];
+
+  /** One unreadable note is listed as skipped; it never takes the app down. */
+  const read = async (path: string, use: (text: string) => void) => {
+    try {
+      use(await readFile(path, "utf8"));
+    } catch {
+      notes.skipped.push(path);
+    }
+  };
+
+  await each(entries.filter((entry) => entry.isDirectory()), async (entry) => {
+    const path = join(peopleFolder, entry.name);
+    const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name);
+    const newest = files
+      .filter((file) => { const date = CONVERSATION.exec(file)?.[1]; return date && isDate(date) && date <= today; })
+      .sort().at(-1);
+    for (const file of files.filter((name) => !CONVERSATION.test(name))) {
+      await read(join(path, file), (text) => {
+        const person = parsePerson(text, file);
+        if (!person) return;
+        // Folders such as People/others hold many people, so dated files count only in a person's own folder.
+        if (newest && person.slug === entry.name) {
+          const date = newest.slice(0, 10);
+          person.lastFile = join(path, newest);
+          if (!person.lastContact || date > person.lastContact) person.lastContact = date;
+        }
+        found.push({ path: join(path, file), person });
+      });
+    }
+  });
+
+  found.sort((a, b) => a.path.localeCompare(b.path));
+  const byName = new Map<string, string>();
+  for (const { path, person } of found) {
+    if (notes.people.has(person.slug)) {
+      notes.skipped.push(path);
+      continue;
+    }
+    notes.people.set(person.slug, person);
+    for (const name of [person.name, ...person.aliases]) {
+      const key = name.toLowerCase();
+      if (!byName.has(key)) byName.set(key, person.slug);
+    }
+  }
+  for (const person of notes.people.values()) {
+    for (const link of person.links) {
+      const slug = byName.get(link.name.toLowerCase());
+      if (slug) link.slug = slug;
+    }
+  }
+
+  const followUpFolder = join(folder, "Follow-ups");
+  const files = (await list(followUpFolder)).filter((file) => file.isFile() && file.name.endsWith(".md"));
+  await each(files, (file) => read(join(followUpFolder, file.name), (text) => {
+    const followUp = parseFollowUp(text, file.name);
+    if (followUp) notes.followUps.push(followUp);
+  }));
+  notes.followUps.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+  return notes;
+}
