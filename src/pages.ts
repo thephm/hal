@@ -127,9 +127,20 @@ const MAX_TILES = 30;
 /** How far ahead the dates go; just past "Next month" on the follow-up form. */
 export const DAYS_AHEAD = 35;
 
+const LOOK_ICONS: Record<Look, string> = {
+  auto: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 7.5h4M12 12h9M12 16.5h6",
+  light: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  dark: "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z",
+  reading: "M12 6.5C10 5 6.5 4.5 3 5v13.5c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.5V5c-3.5-.5-7 0-9 1.5zM12 6.5V20",
+};
+const lookIcon = (look: Look, only = ""): Html =>
+  html`<svg class="${only}" viewBox="0 0 24 24" aria-hidden="true"><path d="${LOOK_ICONS[look]}"/></svg>`;
+
 function lookMenu(current: Look, from: string): Html {
-  return html`<details class="look"><summary aria-label="Change how HAL looks">Aa</summary><form method="post" action="/look"><input type="hidden" name="from" value="${from}">${LOOKS.map(({ id, name, meaning }) =>
-    html`<button name="look" value="${id}" aria-pressed="${id === current ? "true" : "false"}"><span class="swatch ${id}" aria-hidden="true">Aa</span><span><span class="t">${name}</span><span class="s">${meaning}</span></span></button>`)}</form></details>`;
+  // Automatic shows the sun or the moon, whichever is in use.
+  const icon = current === "auto" ? [lookIcon("light", "by-day"), lookIcon("dark", "by-night")] : lookIcon(current);
+  return html`<details class="look"><summary aria-label="Change how HAL looks">${icon}</summary><form method="post" action="/look"><input type="hidden" name="from" value="${from}">${LOOKS.map(({ id, name, meaning }) =>
+    html`<button name="look" value="${id}" aria-pressed="${id === current ? "true" : "false"}">${lookIcon(id)}<span><span class="t">${name}</span><span class="s">${meaning}</span></span></button>`)}</form></details>`;
 }
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
