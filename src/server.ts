@@ -9,7 +9,7 @@ import { gzipSync } from "node:zlib";
 import { isDate, localToday } from "./dates.ts";
 import { addFollowUp, MAX_TITLE, setDone } from "./follow-ups.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { type Draft, followUpPage, notFoundPage, personPage, todayPage } from "./pages.ts";
+import { type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -18,7 +18,7 @@ const FONTS = new Map(["400", "500", "600"].map((weight) =>
   [`/fonts/${weight}.woff2`, readFileSync(require.resolve(`@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-${weight}-normal.woff2`))]));
 
 const HEADERS = {
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "Content-Security-Policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   // Not "no-referrer": that would also blank the Origin header that sameOrigin needs.
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
@@ -117,7 +117,7 @@ export async function createApp(folder: string, today: () => string = localToday
     if (!followUp) return send(request, response, 404, notFoundPage());
     await change(() => setDone(folder, followUp.id, what === "done" ? today() : undefined));
     const from = /^\/(?:\?day=[0-6]|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
-    goTo(what === "done" ? `${from}${from.includes("?") ? "&" : "?"}done=${encodeURIComponent(followUp.id)}` : from);
+    goTo(from);
   };
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
@@ -130,17 +130,15 @@ export async function createApp(folder: string, today: () => string = localToday
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" }).end(font);
     }
     refresh();
-    const search = new URLSearchParams(query);
-    const justDone = search.get("done") ?? undefined;
     if (path === "/") {
-      const day = /^[0-6]$/.exec(search.get("day") ?? "")?.[0];
-      return send(request, response, 200, todayPage(notes, today(), day === undefined ? undefined : Number(day), justDone));
+      const day = /^[0-6]$/.exec(new URLSearchParams(query).get("day") ?? "")?.[0];
+      return send(request, response, 200, todayPage(notes, today(), day === undefined ? undefined : Number(day)));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
     if (!person) return send(request, response, 404, notFoundPage());
     if (form) return send(request, response, 200, followUpPage(person, today()));
-    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), justDone));
+    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person)));
   };
 
   return createServer((request, response) => {

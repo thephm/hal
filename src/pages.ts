@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import type { FollowUp, Notes, Person } from "./notes.ts";
@@ -7,6 +8,12 @@ import { MAX_TITLE } from "./follow-ups.ts";
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
 const ICON = "data:image/svg+xml," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 54"><rect width="54" height="54" rx="12" fill="#0d1920"/><circle cx="27" cy="27" r="16" fill="none" stroke="#2c434f" stroke-width="6"/><path d="M27 11a16 16 0 1 1-16 16" fill="none" stroke="#8fd3ff" stroke-width="6"/></svg>`);
+
+// Ticking something off swaps the page in place, so it doesn't jump to the top or
+// fill up the Back button. Without this script the same forms still work.
+const SCRIPT = `addEventListener("submit",async e=>{const f=e.target;if(!f.matches(".tick"))return;e.preventDefault();const n=[...document.querySelectorAll(".tick")].indexOf(f);try{const r=await fetch(f.action,{method:"POST",body:new URLSearchParams(new FormData(f))});if(!r.ok)throw 0;const d=new DOMParser().parseFromString(await r.text(),"text/html");document.querySelector("main").replaceWith(d.querySelector("main"));document.querySelectorAll(".tick button")[n]?.focus({preventScroll:true})}catch{f.submit()}})`;
+/** Lets the browser run that script and no other. */
+export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPT).digest("base64")}`;
 
 /** Text that is safe to place in the page. Everything not in Html is escaped by `html`. */
 class Html {
@@ -27,7 +34,7 @@ const html = (strings: TemplateStringsArray, ...parts: Part[]): Html =>
 const personUrl = (slug: string) => `/person/${encodeURIComponent(slug)}`;
 
 function page(title: string, body: Html): string {
-  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1920"><link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main></body></html>`.text;
+  return html`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0d1920"><link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
 }
 
 function face(name: string): Html {
@@ -42,34 +49,32 @@ function dueClass(due: string, today: string): string {
   return days < 0 ? "late" : days < 2 ? "soon" : "";
 }
 
-const dueTag = (followUp: FollowUp, today: string) =>
-  html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
+const dueTag = (followUp: FollowUp, today: string) => followUp.done
+  ? html`<span class="tag">Done</span>`
+  : html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
 
 const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
 const tick = (followUp: FollowUp, from: string) =>
-  html`<form method="post" action="${followUpUrl(followUp.id, "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="Mark done: ${followUp.title}"><span></span></button></form>`;
+  html`<form class="tick" method="post" action="${followUpUrl(followUp.id, followUp.done ? "undo" : "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
 
-/** Shown after ticking something off, in case it was a slip of the thumb. */
-function undoBar(notes: Notes, id: string | undefined, from: string): Html | undefined {
-  const followUp = notes.followUps.find((f) => f.done && f.id === id);
-  return followUp && html`<form class="undo" method="post" action="${followUpUrl(followUp.id, "undo")}" role="status"><input type="hidden" name="from" value="${from}"><span>Done: ${followUp.title}</span><button>Undo</button></form>`;
-}
+/** Finished ones stay in place, crossed out, until the day is over. */
+const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !f.done || f.done === today);
 
 function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
   const words = html`<span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span>`;
-  return html`<li><div class="row">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
+  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
 /** `day` is 0 to 6 days from today, or undefined for everything waiting. */
-export function todayPage(notes: Notes, today: string, day?: number, justDone?: string): string {
-  const open = notes.followUps.filter((f) => !f.done);
+export function todayPage(notes: Notes, today: string, day?: number): string {
+  const shown = showing(notes, today);
   const from = day === undefined ? "/" : `/?day=${day}`;
   // Anything late still has to be done today, so it counts under today.
   const slot = (followUp: FollowUp) => Math.max(0, daysBetween(today, followUp.due));
   const week = Array.from({ length: 7 }, (_, n) => {
     const date = addDays(today, n);
-    const count = open.filter((f) => slot(f) === n).length;
+    const count = shown.filter((f) => !f.done && slot(f) === n).length;
     return html`<a href="${day === n ? "/" : `/?day=${n}`}" ${day === n && html`aria-current="true"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
@@ -79,12 +84,11 @@ export function todayPage(notes: Notes, today: string, day?: number, justDone?: 
     return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today)}</span></a></li>`;
   });
 
-  const waiting = open.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
-  const later = day === undefined ? open.filter((f) => slot(f) >= 7).slice(0, 5) : [];
+  const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
+  const later = day === undefined ? shown.filter((f) => slot(f) >= 7).slice(0, 5) : [];
   const heading = day === undefined ? "Waiting on you" : day === 0 ? "Due today" : `Due ${format(addDays(today, day), { weekday: "long" })}`;
 
   return page("HAL", html`<h1>Today</h1>
-${undoBar(notes, justDone, from)}
 <nav class="week" aria-label="This week">${week}</nav>
 ${tiles.length > 0 && html`<section><h2>Losing touch</h2><ul class="touch">${tiles}</ul></section>`}
 <div class="columns"><section class="panel"><h2>${heading}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
@@ -102,10 +106,10 @@ function birthdayText(birthday: string): string {
   return monthDay && isDate(`2000-${monthDay}`) ? format(`2000-${monthDay}`, { month: "long", day: "numeric" }) : "";
 }
 
-export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, justDone?: string): string {
+export function personPage(person: Person, notes: Notes, today: string, lastConversation: string): string {
   const from = personUrl(person.slug);
-  const followUps = notes.followUps.filter((f) => !f.done && f.person === person.slug);
-  const next = followUps[0];
+  const followUps = showing(notes, today).filter((f) => f.person === person.slug);
+  const next = followUps.find((f) => !f.done);
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
   const email = /^[^\s@]+@[^\s@]+$/.test(person.email) ? person.email : "";
   const actions = [
@@ -131,13 +135,12 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 
   return page(person.name, html`<a class="back" href="/">Back to Today</a>
 <header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
-${undoBar(notes, justDone, from)}
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${person.notes.length > 0 && html`<section class="panel"><p class="s">Remember</p>${person.notes.slice(0, 3).map((note) => html`<p class="big">${note}</p>`)}</section>`}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
-${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
+${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links.map((link) => {
     const inside = html`${face(link.name)}<span class="t">${link.name}</span>${link.closeness ? html`<span class="bar"><span style="width:${link.closeness}%"></span></span>` : html`<span></span>`}<span class="s">${link.role}</span>`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;

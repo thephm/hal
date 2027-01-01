@@ -33,8 +33,8 @@ export interface Person {
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
-/** `id` is the file's name without .md; `done` is set once it is ticked off. */
-export interface FollowUp { id: string; title: string; person: string; due: string; done: boolean }
+/** `id` is the file's name without .md; `done` is the day it was ticked off, or empty. */
+export interface FollowUp { id: string; title: string; person: string; due: string; done: string }
 export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
 
 const CONVERSATION = /^(\d{4}-\d{2}-\d{2})(?:\s-\s.*)?\.md$/;
@@ -138,7 +138,7 @@ export function parseFollowUp(text: string, fileName: string): FollowUp | undefi
   if (!person || !isDate(due)) return undefined;
   const heading = /^# (.+)$/m.exec(body)?.[1];
   const id = basename(fileName, ".md");
-  return { id, title: plain(heading ?? id) || id, person, due, done: Boolean(fields.done) };
+  return { id, title: plain(heading ?? id) || id, person, due, done: one(fields.done) || (fields.done ? "done" : "") };
 }
 
 /** The opening words of a conversation, for the person's page. */

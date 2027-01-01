@@ -39,7 +39,7 @@ due: 2026-12-31
 # Call about the pilot customer list
 ```
 
-Ticking it off adds a `done` date, which hides it. Undo takes the date away again. Nothing is ever deleted.
+Ticking it off adds a `done` date, and it stays on the page, crossed out, until the day is over. Tapping the circle again takes the date away. Nothing is ever deleted.
 
 ## Checking a change
 

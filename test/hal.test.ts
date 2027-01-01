@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
 import { fileNameFor, withDone } from "../src/follow-ups.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
+import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { createApp } from "../src/server.ts";
 import { losingTouch } from "../src/touch.ts";
@@ -103,8 +104,9 @@ test("ignores notes that aren't people and follow-ups without a date", () => {
   assert.equal(parsePerson("no frontmatter", "x.md"), undefined);
   assert.deepEqual(parseNote("---\n- a\n---\nhi"), { fields: {}, body: "hi" });
   const followUp = (extra: string) => parseFollowUp(`---\npeople: [a]\n${extra}\n---\n# Call [[A]]`, "f.md");
-  assert.deepEqual(followUp("due: 2026-12-31"), { id: "f", title: "Call A", person: "a", due: TODAY, done: false });
-  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30")?.done, true);
+  assert.deepEqual(followUp("due: 2026-12-31"), { id: "f", title: "Call A", person: "a", due: TODAY, done: "" });
+  assert.equal(followUp("due: 2026-12-31\ndone: 2026-12-30")?.done, "2026-12-30");
+  assert.equal(followUp("due: 2026-12-31\ndone: true")?.done, "done");
   assert.equal(followUp("due: soon"), undefined);
 });
 
@@ -156,7 +158,8 @@ test("a person's page has what to know before a call", async () => {
 test("note contents are never treated as HTML", async () => {
   for (const path of ["/", "/person/mallory"]) {
     const { body } = await get(path);
-    assert.doesNotMatch(body, /<script|<img|<b>@|href="javascript:/);
+    assert.equal(body.split("<script").length, 2, "only HAL's own script");
+    assert.doesNotMatch(body, /<img|<b>@|href="javascript:/);
   }
 });
 
@@ -195,9 +198,9 @@ test("a follow-up can be added, ticked off and brought back", async () => {
   assert.match((await get("/")).body, /Lunch: &#60;b&#62;catch up/);
 
   const done = await post(`/follow-ups/${encodeURIComponent(id)}/done`, { from: "/?day=1" });
-  assert.equal(done.headers.location, `/?day=1&done=${encodeURIComponent(id)}`);
+  assert.equal(done.headers.location, "/?day=1");
   const after = (await get(String(done.headers.location))).body;
-  assert.match(after, /Done: Lunch/);
+  assert.match(after, /class="row done">.*Not done after all: Lunch/);
   assert.doesNotMatch(after, /Mark done: Lunch/);
   assert.match(await readFile(path, "utf8"), /\ndone: 2026-12-31\n---/);
 
@@ -222,4 +225,12 @@ test("bad or foreign forms change nothing", async () => {
   assert.equal((await post("/follow-ups/..%2FPeople%2Ffiona-obrien%2FFiona%20O'Brien/done", {})).status, 404);
   assert.equal((await post("/person/nobody/follow-up", good)).status, 404);
   assert.deepEqual(await followUpFiles(), before);
+});
+
+test("a finished follow-up stays crossed out until the next day", () => {
+  const followUp = { id: "a", title: "Call A", person: "a", due: TODAY, done: TODAY };
+  const notes = { people: new Map(), followUps: [followUp], skipped: [] };
+  assert.match(todayPage(notes, TODAY), /row done/);
+  assert.match(todayPage(notes, TODAY), /December 31, 0 due/);
+  assert.doesNotMatch(todayPage(notes, addDays(TODAY, 1)), /Call A/);
 });
