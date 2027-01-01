@@ -112,7 +112,7 @@ export function todayPage(notes: Notes, today: string, day?: number): string {
   const week = Array.from({ length: DAYS_AHEAD }, (_, n) => {
     const date = addDays(today, n);
     const count = shown.filter((f) => !f.done && slot(f) === n).length;
-    return html`<a href="${n === 0 ? "/" : `/?day=${n}`}" ${n === (day ?? 0) && html`aria-current="date"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
+    return html`<a href="${n === 0 ? "/" : `/?day=${n}`}" ${n === (day ?? 0) && html`aria-current="date"`} aria-label="${format(date, { weekday: "long", month: "long", day: "numeric" })}, ${count} due"><span class="date">${format(date, { weekday: "short" })}<b>${Number(date.slice(8))}</b></span><i>${Array.from({ length: Math.min(count, 3) }, () => html`<span></span>`)}</i></a>`;
   });
 
   const drifting = losingTouch(notes.people.values(), today);
