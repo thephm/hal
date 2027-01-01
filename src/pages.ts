@@ -143,8 +143,8 @@ function listPanel(person: Person): Html {
   return html`<section class="panel lists"><h2>List</h2>
 <div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
 <p class="s">${current?.meaning ?? "Not on a list yet."}</p>
-<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A for your strongest connections down to F for people you'd rather not hear from.</p>
-<p>Losing touch uses them too. It reminds you about A people after ${limit("alist")} days and B people after ${limit("blist")}, and never about F.</p></div></details></section>`;
+<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
+<p>Losing touch uses them too. It reminds you about A-listers after ${limit("alist")} days and B-listers after ${limit("blist")}, and never about F-listers.</p></div></details></section>`;
 }
 
 const NOTES_SHOWN = 5;
