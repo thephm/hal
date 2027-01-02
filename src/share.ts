@@ -1,6 +1,7 @@
 // Makes a file about one person to give to someone else, holding only what was ticked.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { stringify } from "yaml";
 import { format } from "./dates.ts";
 import { finishedNote, type Person } from "./notes.ts";
 import { monthDay } from "./occasions.ts";
@@ -45,7 +46,7 @@ function pieces(person: Person): Piece[] {
     one("deathday", "Death day", wholeDay(person.deathday)),
     list("skills", "Skills", person.skills.map(traitWords).filter(Boolean)),
     list("interests", "Interests", person.interests.map(traitWords).filter(Boolean)),
-    list("work", "Work", person.positions.map((p) => joined(p.title, p.where, p.when))),
+    list("work", "Positions", person.positions.map((p) => joined(p.title, p.where, p.when))),
     list("connections", "Connections", person.links.map((link) => joined(link.name, link.role))),
     list("notes", "Notes", person.notes.filter((line) => !finishedNote(line))),
     list("followups", "Follow-ups", [
@@ -64,16 +65,63 @@ export const shareable = (person: Person): { id: string; name: string; sample: s
 export const fileName = (person: Person, as: Format): string =>
   `${person.name.replace(/[\\/:*?"<>|\p{Cc}\s]+/gu, " ").replace(/^[. ]+|[. ]+$/g, "") || "person"}.${as}`;
 
+/** Dates need a word to say what they are. A job, city, number or address speaks for itself. */
+const LABELLED: ReadonlySet<string> = new Set(["birthday", "anniversary", "deathday"]);
+
 function asText(name: string, chosen: Piece[]): string {
-  const facts = chosen.filter((p) => !p.list).map((p) => `${p.name}: ${p.lines[0]}`);
+  const facts = chosen.filter((p) => !p.list).map((p) => LABELLED.has(p.id) ? `${p.name}: ${p.lines[0]}` : p.lines[0]!);
   const lists = chosen.filter((p) => p.list).map((p) => `${p.name}\n${p.lines.map((line) => `- ${line}`).join("\n")}`);
   return [[name, ...facts].join("\n"), ...lists].join("\n\n") + "\n";
 }
 
-function asMarkdown(name: string, chosen: Piece[]): string {
-  const facts = chosen.filter((p) => !p.list).map((p) => `- **${p.name}:** ${p.lines[0]}`).join("\n");
-  const lists = chosen.filter((p) => p.list).map((p) => `## ${p.name}\n\n${p.lines.map((line) => `- ${line}`).join("\n")}`);
-  return [`# ${name}`, facts, ...lists].filter(Boolean).join("\n\n") + "\n";
+/**
+ * A person note laid out as hal_md's templates/Person.md, so it can go straight into another folder of notes.
+ * Whatever wasn't ticked, or HAL doesn't read, stays as empty as the template has it.
+ */
+function asMarkdown(person: Person, chosen: Piece[]): string {
+  const has = new Set(chosen.map(({ id }) => id));
+  const value = (text: string | undefined) => text ? ` ${stringify(text, { lineWidth: 0 }).trimEnd()}` : "";
+  const one = (field: string, text?: string | false) => `${field}:${value(text || "")}`;
+  const list = (field: string, items: string[]) => [`${field}:`, ...(items.length ? items : [""]).map((item) => `  -${value(item)}`)];
+  const section = (heading: string, lines: string[], none = "-") => `## ${heading}\n\n${lines.map((line) => `- ${line}`).join("\n") || none}`;
+  const { first, last } = names(person), company = has.has("job") && employer(person);
+  const followUp = has.has("followups") && person.followUp;
+  const positions = person.positions.map((p) => {
+    const where = p.company && p.where.startsWith(p.company.name) ? `[[${p.company.name}]]${p.where.slice(p.company.name.length)}` : p.where;
+    return [joined(p.title, where, p.current ? p.when.replace(/ to now$/, " to") : p.when), p.current && "#current", p.retired && "#retired"].filter(Boolean).join(" ");
+  });
+  return ["---",
+    "tags:", "  - person",
+    one("first_name", first), one("last_name", last),
+    ...list("aliases", []),
+    one("slug", person.slug),
+    one("birthday", has.has("birthday") && person.birthday),
+    ...(["anniversary", "deathday"] as const).filter((day) => has.has(day)).map((day) => one(day, person[day])),
+    one("title", has.has("job") && person.title),
+    ...list("skills", has.has("skills") ? person.skills : []),
+    ...list("interests", has.has("interests") ? person.interests : []),
+    ...list("organizations", company ? [company.slug] : []),
+    "url:",
+    one("email", has.has("email") && person.email),
+    one("mobile", has.has("phone") && person.phone),
+    "phone:", "x_id:", "linkedin_id:",
+    one("city", has.has("city") && person.city),
+    "province:", "country:",
+    one("followup_title", followUp && followUp.title), one("followup_date", followUp && followUp.due),
+    "---\n",
+  ].join("\n") + "\n" + [
+    `# ${person.name}`,
+    "## Bio\n\n>", "## References\n\n1.",
+    section("Life Events", []),
+    section("People", has.has("connections") ? person.links.map((link) => `[[${link.name}]]${link.role && ` - ${link.role}`}`) : []),
+    section("Positions", has.has("work") ? positions : []),
+    section("Notes", person.notes.filter((line) => has.has(finishedNote(line) ? "followups" : "notes"))),
+  ].join("\n\n") + "\n";
+}
+
+/** The name in the two parts that address books and notes keep it in. */
+function names({ name, first }: Person): { first: string; last: string } {
+  return name.startsWith(`${first} `) ? { first, last: name.slice(first.length + 1) } : { first: name, last: "" };
 }
 
 /** Lines hold at most 75 bytes; the rest goes on, after a space, on the next. A letter is never cut in two. */
@@ -93,13 +141,13 @@ function asCard(person: Person, chosen: Piece[], picture?: Buffer): string {
   const has = new Set(chosen.map(({ id }) => id));
   const safe = (text: string) => text.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
   const born = has.has("birthday") && monthDay(person.birthday);
-  const last = person.name.startsWith(`${person.first} `) ? person.name.slice(person.first.length + 1) : "";
+  const { first, last } = names(person);
   // A card has no place of its own for these.
-  const rest = chosen.filter((p) => p.list || p.id === "anniversary" || p.id === "deathday" || (p.id === "job" && !employer(person)))
+  const rest = chosen.filter((p) => p.list || (LABELLED.has(p.id) && p.id !== "birthday") || (p.id === "job" && !employer(person)))
     .map((p) => p.list ? `${p.name}:\n${p.lines.map((line) => `- ${line}`).join("\n")}` : `${p.name}: ${p.lines[0]}`);
   return [
     "BEGIN:VCARD", "VERSION:3.0",
-    `N:${safe(last)};${safe(last ? person.first : person.name)};;;`,
+    `N:${safe(last)};${safe(first)};;;`,
     `FN:${safe(person.name)}`,
     has.has("job") && person.title && `TITLE:${safe(person.title)}`,
     has.has("job") && employer(person) && `ORG:${safe(employer(person)!.name)}`,
@@ -177,7 +225,7 @@ export async function shareFile(person: Person, as: Format, wanted: ReadonlySet<
     ? await sharedPicture(person.picture).catch(() => undefined) : undefined;
   const data = as === "vcf" ? asCard(person, chosen, picture)
     : as === "pdf" ? await asPdf(person.name, chosen, picture)
-    : as === "md" ? asMarkdown(person.name, chosen) : asText(person.name, chosen);
+    : as === "md" ? asMarkdown(person, chosen) : asText(person.name, chosen);
   return { type: FORMATS[as].type, data };
 }
 

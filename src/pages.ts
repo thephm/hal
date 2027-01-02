@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
-import { finishedNote } from "./notes.ts";
+import { datedNote, finishedNote } from "./notes.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
 import { LAYER_SCRIPT } from "./layers.ts";
 import { LISTS } from "./lists.ts";
@@ -289,17 +289,18 @@ const NOTES_SHOWN = 5;
 /** About three lines on a phone. Anything longer is cut there, and opens in place with a tap. */
 const LONG_NOTE = 120;
 
-function notesPanel(person: Person, opens: string): Html {
+function notesPanel(person: Person): Html {
   // New notes go first, so counting from the last one keeps the same note open when one is added.
   const note = (line: string, i: number) => {
-    const was = finishedNote(line), text = was ? `✓ ${was.title}` : line;
-    const date = was && html`<span class="s">${format(was.done, { month: "long", day: "numeric", year: "numeric" })}</span>`;
+    const was = finishedNote(line), dated = datedNote(line), text = was ? `✓ ${was.title}` : dated?.text ?? line;
+    const day = was?.done ?? dated?.date;
+    const date = day && html`<span class="s">${format(day, { month: "long", day: "numeric", year: "numeric" })}</span>`;
     return text.length <= LONG_NOTE ? html`<li>${text}${date}</li>`
     : html`<li><details id="note-${person.notes.length - i}"><summary><span>${text}</span></summary>${date}</details></li>`;
   };
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
-  return html`<section class="panel notes"><div class="between"><h2>Notes</h2>${opens === "app" ? html`<form class="swap" method="post" action="${personUrl(person.slug)}/open"><button class="open">Open file</button></form>` : opens && html`<a class="open" href="${opens}">Open in Obsidian</a>`}</div>
+  return html`<section class="panel notes"><h2>Notes</h2>
 <form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Save</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
 ${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map((text, i) => note(text, i + NOTES_SHOWN))}</ul></details>`}</section>`;
@@ -348,6 +349,11 @@ function dayText(date: string): string {
 
 const SHARE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 2.8a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M6 9.3a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M17.5 15.8a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M8.5 10.7l6.6-3.8M8.5 13.3l6.6 3.8"/></svg>`;
 
+/** Opens the person's own file outside HAL. */
+const openLink = (person: Person, opens: string): Part =>
+  opens === "app" ? html`<form class="swap" method="post" action="${personUrl(person.slug)}/open"><button class="open">Open file</button></form>`
+    : opens && html`<a class="open" href="${opens}">Open file in Obsidian</a>`;
+
 /** Pick what to include and which kind of file. Nothing leaves HAL until the file is downloaded or shared from here. */
 export function sharePage(person: Person, view: View = PLAIN): string {
   const url = personUrl(person.slug);
@@ -390,14 +396,14 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
-  return page(person.name, view, html`${topLine(person.name, view, from, { tool: html`<a class="bars share" href="${from}/share" aria-label="Share ${person.name}">${SHARE_ICON}</a>` })}
-<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && (retired.retired ? "retired from " : "retired, ")}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
+  return page(person.name, view, html`${topLine(person.name, view, from, { tool: html`<a class="bars share" href="${from}/share" aria-label="Share ${person.name}" title="Share ${person.name}">${SHARE_ICON}</a>` })}
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && (retired.retired ? "retired from " : "retired, ")}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p>${openLink(person, opens)}</div></header>
 <div class="actions">${actions}</div>
 ${shows("facts") && html`<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>`}
 ${shows("skills") && traitPanel("skills", person, notes)}
 ${shows("interests") && traitPanel("interests", person, notes)}
 ${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
-${shows("notes") && notesPanel(person, opens)}
+${shows("notes") && notesPanel(person)}
 ${shows("talk") && lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
 ${shows("owed") && followUps.length > 0 && html`<section class="panel"><h2>Follow-up</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, notes, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
@@ -406,7 +412,7 @@ ${shows("links") && links.length > 0 && html`<section class="panel"><h2>Connecti
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
-${shows("work") && person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((position) => positionRow(position, cities))}</ul></section>`}
+${shows("work") && person.positions.length > 0 && html`<section class="panel"><h2>Positions</h2><ul>${person.positions.map((position) => positionRow(position, cities))}</ul></section>`}
 ${shows("contact") && known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
 }
@@ -535,7 +541,7 @@ export function settingsPage(view: View = PLAIN): string {
   return page("Settings", view, html`${topLine("Settings", view, "/settings")}
 <div><h1>Settings</h1><p class="s">Saved for this phone or computer only.</p></div>
 <form class="swap stack" method="post" action="/settings" data-leave><section class="panel"><h2>Colour</h2><div class="colours">${colours}</div></section>
-<section class="panel"><h2>Open notes in</h2><div class="colours two">${editors}</div><p class="s">A .md app opens only on the computer that runs HAL.</p></section>
+<section class="panel"><h2>Open files in</h2><div class="colours two">${editors}</div><p class="s">A .md app opens only on the computer that runs HAL.</p></section>
 <div class="columns">${parts}</div></form>`, MENU);
 }
 

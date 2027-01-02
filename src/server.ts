@@ -10,7 +10,7 @@ import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie } from "./look.ts";
 import { addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setFollowUp, setList, setSnooze, setTalked, setUndone } from "./write.ts";
-import { followUpKey, followUpsOf, type Notes, plain,  readLastConversation, readNotes, rereadFollowUps } from "./notes.ts";
+import { datedNote, followUpKey, followUpsOf, type Notes, plain,  readLastConversation, readNotes, rereadFollowUps } from "./notes.ts";
 import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, waitingKey, ignorePage, listPage, notFoundPage, peoplePage, personPage, sharePage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
 import { fileName, isFormat, shareFile } from "./share.ts";
 import { smallPicture } from "./pictures.ts";
@@ -202,9 +202,11 @@ export async function createApp(folder: string, today: () => string = localToday
     const noted = /^\/person\/([^/]+)\/notes$/.exec(path)?.[1];
     const about = noted ? notes.people.get(safeDecode(noted)) : undefined;
     if (about) {
-      const note = field("note");
-      const words = plain(note);
-      if (note.length > MAX_NOTE) return void response.writeHead(413, HEADERS).end();
+      const typed = field("note");
+      // One that already starts with a day keeps it, for something you write down later.
+      const note = datedNote(typed) ? typed : `${today()}: ${typed}`;
+      const words = plain(typed) && plain(note);
+      if (typed.length > MAX_NOTE) return void response.writeHead(413, HEADERS).end();
       if (words) {
         await change(async () => {
           const person = notes.people.get(about.slug);

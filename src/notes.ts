@@ -189,6 +189,12 @@ export function finishedNote(line: string): { done: string; title: string } | un
   return isDate(done) ? { done, title } : undefined;
 }
 
+/** Reads "2026-12-31: Likes oak". */
+export function datedNote(line: string): { date: string; text: string } | undefined {
+  const [, date = "", text = ""] = /^(\d{4}-\d{2}-\d{2}): (.+)$/.exec(line) ?? [];
+  return isDate(date) ? { date, text } : undefined;
+}
+
 /** The opening words of a conversation, for the person's page. */
 export async function readLastConversation(person: Person): Promise<string> {
   if (!person.lastFile) return "";

@@ -416,12 +416,15 @@ test("a note can be added from a person's page", async () => {
   const path = join(folder, "People", "walter-kowalski", "Walter Kowalski.md");
   const original = await readFile(path, "utf8");
   for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/walter-kowalski/notes", { note: " Likes <b>oak</b>\n# not a heading " })).headers.location, "/person/walter-kowalski");
-  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- Likes <b>oak</b> # not a heading\n`);
-  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak/);
+  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- ${TODAY}: Likes <b>oak</b> # not a heading\n`);
+  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak.*?<span class="s">December 31, 2026</);
   await post("/person/walter-kowalski/notes", { note: "  " });
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
-  assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
+  assert.equal((await readFile(path, "utf8")).match(/^- .*Likes/gm)?.length, 1);
+  // A day you type yourself is kept.
+  await post("/person/walter-kowalski/notes", { note: "2026-12-24: Called about the boat" });
+  assert.match(await readFile(path, "utf8"), /## Notes\n\n- 2026-12-24: Called about the boat\n- 2026-12-31: Likes/);
 });
 
 test("finding someone: accents and punctuation don't matter, and names come before jobs", async () => {
@@ -528,7 +531,7 @@ test("settings: the colour, and what each page shows", async () => {
   const parts: [string, string, RegExp][] = [
     ["/", "week", /<nav class="week"/], ["/", "touch", /<ul class="touch"/], ["/", "waiting", /<h2>Waiting on you/],
     ["/person/ingrid-solberg", "facts", /<div class="facts"/], ["/person/ingrid-solberg", "skills", /<h2>Skills/], ["/person/ingrid-solberg", "interests", /<h2>Interests/],
-    ["/person/ingrid-solberg", "notes", /<h2>Notes/], ["/person/ingrid-solberg", "work", /<h2>Work/], ["/person/ingrid-solberg", "contact", /<h2>Contact/],
+    ["/person/ingrid-solberg", "notes", /<h2>Notes/], ["/person/ingrid-solberg", "work", /<h2>Positions/], ["/person/ingrid-solberg", "contact", /<h2>Contact/],
   ];
   for (const [path, part, there] of parts) {
     assert.match(path === "/" ? today : person, there, part);
@@ -760,9 +763,9 @@ test("a long note opens in place", async () => {
 test("a note opens in Obsidian, or in this computer's own app", async () => {
   const path = join(folder, "People", "fiona-obrien", "Fiona O'Brien.md");
   const url = "/person/fiona-obrien";
-  assert.ok((await get(url)).body.includes(`<a class="open" href="obsidian://open?path=${encodeURIComponent(path).replace("'", "&#39;")}">`));
+  assert.ok((await get(url)).body.includes(`<a class="open" href="obsidian://open?path=${encodeURIComponent(path).replace("'", "&#39;")}"`));
   const app = (await get(url, { cookie: "editor=app" })).body;
-  assert.match(app, /action="\/person\/fiona-obrien\/open"><button class="open">Open file/);
+  assert.match(app, /action="\/person\/fiona-obrien\/open"><button class="open">Open file</);
   assert.doesNotMatch(app, /obsidian:/);
 
   assert.equal((await post(`${url}/open`, {})).headers.location, url);
@@ -799,9 +802,73 @@ test("sharing a person sends only what was ticked", async () => {
   assert.equal(bare.headers["cache-control"], "no-store");
 
   const text = (await file("txt", "phone", "skills", "nonsense")).body;
-  assert.match(text, /^Fiona O'Brien\nPhone: .+\n\nSkills\n- /);
+  assert.match(text, /^Fiona O'Brien\n[\d-]+\n\nSkills\n- /);
   assert.doesNotMatch(text, /Notes|Follow-ups|Email|Job/);
-  assert.match((await file("md", "email", "notes")).body, /^# Fiona O'Brien\n\n- \*\*Email:\*\* \S+@\S+\n\n## Notes\n\n- /);
+  assert.match((await file("txt", "job", "birthday")).body, /^Fiona O'Brien\nProduct Manager, Monolith Telecom\nBirthday: /);
+// Markdown follows the template, and reads back as the same person.
+  const everything = ["job", "city", "phone", "email", "birthday", "skills", "interests", "work", "connections", "notes", "followups"];
+  const was = (await readNotes(folder, TODAY)).people.get("fiona-obrien")!;
+  const again = parsePerson((await file("md", ...everything)).body, "Fiona O'Brien.md")!;
+  const same = ({ name, first, slug, title, city, phone, email, birthday, skills, interests, notes, positions, followUp, finished }: typeof was) =>
+    ({ name, first, slug, title, city, phone, email, birthday, skills, interests, notes, positions, followUp, finished });
+  assert.deepEqual(same(again), same(was));
+  assert.deepEqual(again.links.map(({ name, role }) => [name, role]), was.links.map(({ name, role }) => [name, role]));
+  assert.deepEqual(again.tags, ["person"]);
+  assert.equal((await file("md", "email")).body, `---
+tags:
+  - person
+first_name: Fiona
+last_name: O'Brien
+aliases:
+  -
+slug: fiona-obrien
+birthday:
+title:
+skills:
+  -
+interests:
+  -
+organizations:
+  -
+url:
+email: fiona-obrien@example.com
+mobile:
+phone:
+x_id:
+linkedin_id:
+city:
+province:
+country:
+followup_title:
+followup_date:
+---
+
+# Fiona O'Brien
+
+## Bio
+
+>
+
+## References
+
+1.
+
+## Life Events
+
+-
+
+## People
+
+-
+
+## Positions
+
+-
+
+## Notes
+
+-
+`);
 
   const card = (await file("vcf", "picture", "job", "email", "birthday", "interests")).body;
   assert.match(card, /^BEGIN:VCARD\r\nVERSION:3.0\r\nN:O'Brien;Fiona;;;\r\nFN:Fiona O'Brien\r\n/);
