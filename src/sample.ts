@@ -10,7 +10,7 @@ import { addDays } from "./dates.ts";
 type Yearly = [kind: "birthday" | "anniversary" | "deathday", inDays: number, years?: number];
 
 interface Sample {
-  first: string; last: string; title: string; city: string; tags: string[]; since: number; dept: string;
+  first: string; last: string; title: string; city: string; tags: string[]; since: number; retired?: number; dept: string;
   skills: string[]; interests?: string[]; birthday?: string; keepInTouch?: number; yearly?: Yearly;
   talked: number; said: string; service: "call" | "chat" | "email";
   notes?: string[]; event?: [daysAgo: number, what: string]; past?: string;
@@ -33,7 +33,7 @@ const PEOPLE: Sample[] = [
   { first: "Hélène", last: "Gagnon", title: "Recruiter", city: "Québec", dept: "People", since: 2019, tags: ["blist"], skills: ["interviewing"], talked: 160, service: "email", said: "Hélène asked who would be good for a networking role in the spring.", people: ["[[Marguerite Chen]] #coworker #weak"] },
   { first: "Kenji", last: "Watanabe", title: "Data Analyst", city: "Victoria", dept: "Finance", since: 2020, tags: ["friend"], skills: ["forecasting"], interests: ["gardening"], talked: 75, service: "call", said: "Kenji finished the greenhouse and offered tomato seedlings.", people: ["[[Henry Whitlock]] #friend #strong"] },
   { first: "Rosa", last: "Delgado", title: "Trainer", city: "Regina", dept: "People", since: 2014, tags: ["alist"], skills: ["workshops"], interests: ["choir"], talked: 54, service: "chat", said: "Rosa is writing a new course and wants someone to try the first lesson.", people: ["[[Hélène Gagnon]] #coworker #medium"] },
-  { first: "Gareth", last: "Pugh", title: "Field Technician", city: "St. John's", dept: "Operations", since: 2011, tags: ["blist", "friend"], skills: ["fibre-splicing"], interests: ["fishing"], talked: 130, service: "call", said: "Gareth was waiting on a shoulder operation and hoped to be back in the field by the fall.", people: ["[[Walter Kowalski]] #manager #strong"] },
+  { first: "Gareth", last: "Pugh", title: "Field Technician", city: "St. John's", dept: "Operations", since: 2011, retired: 2025, tags: ["blist", "friend"], skills: ["fibre-splicing"], interests: ["fishing"], talked: 130, service: "call", said: "Gareth was waiting on a shoulder operation and hoped to be back out fishing by the fall.", people: ["[[Walter Kowalski]] #manager #strong"] },
   { first: "Arthur", last: "Bell", title: "Engineering Manager", city: "Ottawa", dept: "Engineering", since: 2007, tags: ["clist", "friend", "deceased"], skills: ["mentoring"], interests: ["birdwatching"], yearly: ["deathday", 3, 2], talked: 740, service: "call", said: "Arthur told the story about the first switch they ever installed.", notes: ["Taught half the team how to splice fibre."], people: ["[[Luc Tremblay]] #friend #strong"] },
 ];
 
@@ -89,7 +89,7 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
     const body = `# ${p.first} ${p.last}${picture ? `\n\n![[media/${slug}.jpg]]` : ""}`
       + section("Life Events", p.event ? [`${addDays(today, -p.event[0])}: ${p.event[1]}`] : [])
       + section("People", p.people)
-      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom]], ${p.dept}, ${p.yearly?.[0] === "deathday" ? `${p.since} to 2024` : `${p.since} to now #current`}`, ...(p.past ? [p.past] : [])])
+      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom]], ${p.dept}, ${p.retired ? `${p.since} to ${p.retired} #retired` : p.yearly?.[0] === "deathday" ? `${p.since} to 2024` : `${p.since} to now #current`}`, ...(p.past ? [p.past] : [])])
       + section("Notes", p.notes ?? []);
     await writeFile(join(own, `${p.first} ${p.last}.md`), note(fields, body));
     const date = addDays(today, -p.talked);

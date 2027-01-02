@@ -13,7 +13,7 @@ import { isImage, pictureIn, Pictures } from "./pictures.ts";
 export interface Link { name: string; slug?: string; role: string; closeness?: number }
 export interface Company { name: string; slug: string }
 /** `where` starts with the company's name, and may go on to a department or a city. */
-export interface Position { title: string; where: string; when: string; current: boolean; company?: Company }
+export interface Position { title: string; where: string; when: string; current: boolean; retired: boolean; company?: Company }
 export interface Person {
   slug: string;
   /** The note this was read from. */
@@ -117,7 +117,7 @@ function parsePosition(line: string): Position {
   const when = /\d{4}/.test(last) && (parts.length > 1 || !link) ? parts.pop()! : "";
   const current = hashtags(line).includes("current") || /\bto (?:now|present)$/i.test(when);
   return {
-    title, where: parts.join(", "), current,
+    title, where: parts.join(", "), current, retired: hashtags(line).includes("retired"),
     // "2018-09 to #current" and "2018-09 #current" both lose the tag above.
     when: current ? when.replace(/^(\d[\d-]*)(?: to)?$/, "$1 to now") : when,
     ...(link && { company: companyOf(basename(link[1]!.trim())) }),
