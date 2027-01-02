@@ -2,7 +2,7 @@
 @font-face{font-family:Plex;font-weight:500;font-display:swap;src:url(/fonts/500.woff2) format("woff2")}
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(/fonts/600.woff2) format("woff2")}
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
-:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:#fff;--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
+:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:#fff;--late:light-dark(#c4161c,#ff5a47);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
 /* The colour picked in Settings, for links and the main buttons. */
 :root,[data-accent=purple]{--accent:light-dark(#853cca,#b572ff);--fill:#853cca}
 [data-accent=blue]{--accent:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8)}
@@ -10,7 +10,7 @@
 [data-accent=rose]{--accent:light-dark(#a8125c,#ff6fa8);--fill:light-dark(#a8125c,#c01c6c)}
 [data-look=light]{color-scheme:light}
 [data-look=dark]{color-scheme:dark}
-[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
+[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--late:#b81414;--soon:#33271a;--gold:#f59e00}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 15px/1.45 var(--type);-webkit-text-size-adjust:100%}
 h1,h2,p,ul{margin:0;padding:0}
@@ -26,7 +26,7 @@ main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) m
 .t{display:block;font-weight:500;overflow-wrap:anywhere}
 .s{display:block;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 .tag{flex:none;font-size:13px;font-weight:600;color:var(--soft)}
-/* Yellow is unreadable as words on white, and brown once darkened. So on light pages the edge of a card is yellow and the words are black. */
+/* Yellow and red are only for what needs attention: due today or losing touch, then late. Yellow is unreadable as words on white, and brown once darkened. So on light pages the edge of a card is yellow and the words are black. */
 .late{color:var(--late)}.soon{color:var(--soon)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child>.row{border-bottom:0}
@@ -109,8 +109,8 @@ dialog[open]::backdrop{background:#0008}
 .week b{display:block;font-size:19px;font-weight:600;line-height:1.2}
 .week a:first-child:not([aria-current]){color:var(--accent)}
 .week i{display:flex;justify-content:center;gap:4px;height:6px;margin-top:5px}
-.week i span{width:6px;height:6px;border-radius:50%;background:var(--late)}
-.week i .special{background:var(--gold)}
+.week i span{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.week i .special{background:#8e949c}
 .week [aria-current] .date{background:var(--fill);color:var(--on-fill)}
 .between{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */

@@ -169,7 +169,7 @@ function face(name: string, person?: Person): Html {
 
 function dueClass(due: string, today: string): string {
   const days = daysBetween(today, due);
-  return days < 0 ? "late" : days < 2 ? "soon" : "";
+  return days < 0 ? "late" : days === 0 ? "soon" : "";
 }
 
 const dueTag = (followUp: FollowUp, today: string) =>
