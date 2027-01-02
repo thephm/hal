@@ -1,5 +1,5 @@
 // The only code that writes to the notes folder: the files in Follow-ups, and in a
-// person's note the list tag and new lines under "## Notes".
+// person's note the list tag, `snoozed_until` and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -32,13 +32,13 @@ export async function addFollowUp(folder: string, person: string, title: string,
   }
 }
 
-/** Sets or clears the `done` line and leaves every other character of the note alone. */
-export function withDone(text: string, done: string | undefined): string {
+/** Sets or clears one line, such as `done: 2026-12-31`, and leaves every other character of the note alone. */
+export function withDate(text: string, field: "done" | "snoozed_until", date: string | undefined): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n)(---[ \t]*(?:\r?\n|$))/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
   const [all, open, fields, newline, close] = match as unknown as [string, string, string, string, string];
-  const lines = fields.split(/\r?\n/).filter((line) => !/^done[ \t]*:/.test(line));
-  if (done) lines.push(`done: ${done}`);
+  const lines = fields.split(/\r?\n/).filter((line) => !new RegExp(`^${field}[ \\t]*:`).test(line));
+  if (date) lines.push(`${field}: ${date}`);
   return open + lines.join(newline) + newline + close + text.slice(all.length);
 }
 
@@ -56,7 +56,12 @@ async function replaceNote(path: string, change: (text: string) => string): Prom
 }
 
 export function setDone(folder: string, id: string, done: string | undefined): Promise<void> {
-  return replaceNote(join(folder, "Follow-ups", `${id}.md`), (text) => withDone(text, done));
+  return replaceNote(join(folder, "Follow-ups", `${id}.md`), (text) => withDate(text, "done", done));
+}
+
+/** Keeps someone off Losing touch until a day, or puts them back. */
+export function setSnooze(path: string, until: string | undefined): Promise<void> {
+  return replaceNote(path, (text) => withDate(text, "snoozed_until", until));
 }
 
 const listOf = (tag: unknown) => String(tag).trim().replace(/^#/, "").toLowerCase();

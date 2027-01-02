@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
+import { fileNameFor, withDate, withList, withNote } from "../src/write.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
@@ -15,7 +15,7 @@ import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
 import { pictureIn } from "../src/pictures.ts";
-import { losingTouch } from "../src/touch.ts";
+import { demotion, losingTouch } from "../src/touch.ts";
 
 const TODAY = "2026-12-31";
 let folder: string;
@@ -141,7 +141,7 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   const all = await get("/");
   assert.equal(all.status, 200);
   assert.match(all.body, /Losing touch/);
-  assert.match(all.body, /class="tag (late|soon)">\d+ (days|weeks|months)</);
+  assert.match(all.body, /Last talked \d+ (days|weeks|months) ago</);
   assert.match(all.body, /3 days late/);
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");
@@ -236,10 +236,10 @@ test("file names are safe, and ticking off changes only the done line", () => {
   assert.equal(fileNameFor(TODAY, "../a\\b: what? [[x]] #y..."), `${TODAY} .. a b what x y`);
   assert.equal(fileNameFor(TODAY, "???"), TODAY);
   const note = "---\r\ntags: [follow-up] # mine\r\ndone:\r\ndue: 2026-12-31\r\n---\r\n\r\n# Call\r\ndone: not this\r\n";
-  const done = withDone(note, TODAY);
+  const done = withDate(note, "done", TODAY);
   assert.equal(done, note.replace("done:\r\n", "").replace("2026-12-31\r\n---", "2026-12-31\r\ndone: 2026-12-31\r\n---"));
-  assert.equal(withDone(done, undefined), note.replace("done:\r\n", ""));
-  assert.throws(() => withDone("no frontmatter", TODAY));
+  assert.equal(withDate(done, "done", undefined), note.replace("done:\r\n", ""));
+  assert.throws(() => withDate("no frontmatter", "done", TODAY));
 });
 
 test("a follow-up can be added, ticked off and brought back", async () => {
@@ -327,12 +327,12 @@ test("changing a list touches only that tag", () => {
 test("someone can be moved between lists, and off Losing touch", async () => {
   const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
   const original = await readFile(path, "utf8");
-  assert.match((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.match((await get("/")).body, /aria-label="Ignore Henry Whitlock"/);
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
   const moved = await post("/person/henry-whitlock/list", { list: "flist" });
   assert.equal(moved.headers.location, "/person/henry-whitlock");
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
-  assert.doesNotMatch((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.doesNotMatch((await get("/")).body, /aria-label="Ignore Henry Whitlock"/);
   assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
   await post("/person/henry-whitlock/list", { list: "" });
   assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
@@ -418,4 +418,38 @@ test("pictures are found by link or slug, and sent small", async () => {
   assert.equal(sent.headers["content-type"], "image/webp");
   assert.match((await get("/person/marguerite-chen")).body, /<img src="\/person\/marguerite-chen\/picture"/);
   assert.equal((await get("/person/mallory/picture")).status, 404);
+});
+
+test("someone can be ignored for a while, or moved down a list", async () => {
+  const who = (tags: string, more = "") => parsePerson(`---\ntags: [person, ${tags}]\n${more}\n---\n`, "a.md")!;
+  assert.deepEqual([who("friend"), who("friend"), who("alist"), who("blist, friend"), who("family"), who("friend", "keep_in_touch: 9")]
+    .map((person, i) => demotion(person, [90, 130, 50, 130, 50, 50][i]!)?.tag), ["blist", "clist", "blist", "clist", undefined, undefined]);
+
+  const path = join(folder, "People", "gareth-pugh", "Gareth Pugh.md");
+  const original = await readFile(path, "utf8");
+  const listed = async () => /aria-label="Ignore Gareth Pugh"/.test((await get("/")).body);
+  assert.ok(await listed());
+  assert.match((await get("/person/gareth-pugh/ignore")).body, /value="clist">Move to the C list/);
+  assert.equal((await post("/person/gareth-pugh/ignore", { for: "week" })).headers.location, "/");
+  assert.ok(!await listed());
+  assert.equal(await readFile(path, "utf8"), original.replace("\n---\n\n#", "\nsnoozed_until: 2027-01-07\n---\n\n#"));
+  assert.match((await get("/person/gareth-pugh")).body, /Off Losing touch until January 7/);
+  const { people } = await readNotes(folder, TODAY);
+  const back = (day: string) => losingTouch(people.values(), day).some(({ person }) => person.slug === "gareth-pugh");
+  assert.deepEqual([back("2027-01-06"), back("2027-01-07")], [false, true]);
+
+  await post("/person/gareth-pugh/ignore", { for: "", from: "/person/gareth-pugh" });
+  assert.equal(await readFile(path, "utf8"), original);
+  assert.ok(await listed());
+  await post("/person/gareth-pugh/ignore", { for: "clist" });
+  assert.ok(!await listed());
+  assert.equal((await post("/person/gareth-pugh/ignore", { for: "year" })).status, 404);
+  await writeFile(path, original);
+});
+
+test("every page can change the look, and comes back to itself", async () => {
+  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up"]) {
+    assert.match((await get(from)).body, /action="\/look"/, from);
+    assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
+  }
 });

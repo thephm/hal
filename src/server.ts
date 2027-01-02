@@ -6,13 +6,14 @@ import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { isDate, localToday } from "./dates.ts";
+import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
-import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
+import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { DAYS_AHEAD, type Draft, followUpPage, ignorePage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
+import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
 
 const REREAD_AFTER = 60_000;
@@ -100,7 +101,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
     const look = lookFrom(request.headers.cookie);
-    const from = /^\/(?:\?day=\d{1,2}|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const from = /^\/(?:\?day=\d{1,2}|people|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
 
     if (path === "/look") {
       const chosen = field("look");
@@ -138,6 +139,22 @@ export async function createApp(folder: string, today: () => string = localToday
         if (person) person.tags = [...person.tags.filter((tag) => !isList(tag)), ...(list ? [list] : [])];
       });
       return goTo(`/person/${encodeURIComponent(moving.slug)}`);
+    }
+
+    const ignored = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
+    const leaving = ignored ? notes.people.get(safeDecode(ignored)) : undefined;
+    if (leaving) {
+      const choice = field("for");
+      const list = isList(choice) ? choice : undefined;
+      if (!list && !["week", "month", ""].includes(choice)) return send(request, response, 404, notFoundPage(look));
+      const until = choice && addDays(today(), choice === "week" ? 7 : 30);
+      await change(async () => {
+        await (list ? setList(leaving.path, list) : setSnooze(leaving.path, until || undefined));
+        const person = notes.people.get(leaving.slug);
+        if (person && list) person.tags = [...person.tags.filter((tag) => !isList(tag)), list];
+        else if (person) person.snoozedUntil = until;
+      });
+      return goTo(from);
     }
 
     const noted = /^\/person\/([^/]+)\/notes$/.exec(path)?.[1];
@@ -189,6 +206,11 @@ export async function createApp(folder: string, today: () => string = localToday
       const image = file && await smallPicture(file).catch(() => undefined);
       if (!image) return void response.writeHead(404, HEADERS).end();
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
+    }
+    const ignoring = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
+    if (ignoring) {
+      const who = losingTouch(notes.people.values(), today()).find(({ person }) => person.slug === safeDecode(ignoring));
+      return who ? send(request, response, 200, ignorePage(who, look)) : send(request, response, 404, notFoundPage(look));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;

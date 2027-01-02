@@ -38,6 +38,8 @@ export interface Person {
   /** Days that may pass between conversations, from `keep_in_touch`. */
   keepInTouch?: number;
   lastContact?: string;
+  /** Losing touch leaves them out before this day; empty when it never was put off. */
+  snoozedUntil: string;
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
@@ -138,6 +140,7 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     lifeEvents: bullets(body, "life events").map(plain).filter(Boolean),
     links: bullets(body, "people").flatMap((line) => parseLink(line) ?? []),
     positions: bullets(body, "positions").map(parsePosition).filter((p) => p.title),
+    snoozedUntil: isDate(one(fields.snoozed_until)) ? one(fields.snoozed_until) : "",
     ...(keepInTouch > 0 && { keepInTouch }),
     ...(isDate(lastContact) && { lastContact }),
   };

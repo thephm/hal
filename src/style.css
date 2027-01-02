@@ -40,14 +40,27 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .find:focus-visible{border-radius:50%}
 .find svg,.close svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 html{overscroll-behavior-x:none}
-dialog{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);animation:slide .16s ease-out}
-dialog[data-side=left]{inset:0 auto 0 0;--away:-100%}
+.finder{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);animation:slide .16s ease-out}
+.finder[data-side=left]{inset:0 auto 0 0;--away:-100%}
 dialog::backdrop{background:#0008}
 @keyframes slide{from{transform:translateX(var(--away,100%))}}
 @media(prefers-reduced-motion:reduce){dialog{animation:none}}
-dialog>div{position:relative;display:flex;flex-direction:column;height:100%;padding:max(14px,env(safe-area-inset-top)) 16px 0}
-dialog .search{margin-right:48px}
-dialog .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
+.sheet{width:min(100%,480px);max-width:none;margin:auto auto 0;border:0;border-radius:16px 16px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom));background:var(--panel);color:var(--ink);animation:rise .16s ease-out}
+@keyframes rise{from{transform:translateY(100%)}}
+.choices{display:flex;flex-direction:column;gap:8px}
+.choices h2{padding-bottom:6px}
+.choices button,.cancel{width:100%;min-height:52px;padding:8px 16px;border-radius:6px;background:var(--raised);font-weight:600;text-align:center}
+.choices .s{font-weight:400}
+.cancel{margin-top:8px;background:none;color:var(--blue)}
+.snoozed{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px}
+.snoozed button{flex:none;min-height:44px;padding:0 8px;font-weight:600;color:var(--blue)}
+.touch li{position:relative}
+.ignore{position:absolute;top:0;right:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--soft)}
+.ignore svg{width:16px;height:16px;transform:translate(6px,-6px);fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.finder>div{position:relative;display:flex;flex-direction:column;height:100%;padding:max(14px,env(safe-area-inset-top)) 16px 0}
+.finder .search{margin-right:48px}
+.finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
 .close{position:absolute;top:max(14px,env(safe-area-inset-top));right:10px;display:flex;align-items:center;justify-content:center;width:48px;height:48px}
 .search input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);font-size:16px}
 /* The panel has its own cross, so the browser's is one too many. */
@@ -55,8 +68,8 @@ dialog .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16
 .search input::placeholder{color:var(--soft)}
 /* Rows that are out of sight aren't laid out, so thousands of people still open at once. */
 .people li{content-visibility:auto;contain-intrinsic-size:auto 56px}
-dialog .people:empty+.empty{flex:1}
-dialog .people:empty{flex:none}
+.finder .people:empty+.empty{flex:1}
+.finder .people:empty{flex:none}
 [hidden]{display:none!important}
 @media(prefers-color-scheme:dark){.by-night{display:block}.by-day{display:none}}
 .week{position:relative;gap:4px}
@@ -72,14 +85,14 @@ dialog .people:empty{flex:none}
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
 .touch{gap:8px;padding-block:8px 4px;scroll-snap-type:x proximity}
 .touch li{flex:0 0 max(104px,min(30%,170px));scroll-snap-align:start}
-.touch a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
+.touch .tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
 .touch .t{font-weight:600;line-height:1.25}
-.touch .tag{margin-top:auto}
 .touch .face{width:64px;height:64px;font-size:21px}
 /* Drawn as a background, since a border would curl up at the round corners. */
 .late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
-.touch a{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
-.back{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -8px;font-weight:500;color:var(--blue)}
+.touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
+.back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
 .who{display:flex;align-items:center;gap:16px}
 .who .s{font-size:15px}
@@ -150,4 +163,3 @@ main{padding:32px 32px 96px;gap:18px}
 [data-look=reading] .s,[data-look=reading] .tag{font-size:15px}
 [data-look=reading] .notes li{font-size:18px;line-height:1.5}
 [data-look=reading] .week,[data-look=reading] .actions{font-size:15px}
-[data-look=reading] .touch .tag{font-size:13px}

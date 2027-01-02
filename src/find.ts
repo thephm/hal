@@ -17,7 +17,7 @@ export const rank = (name: string, more: string, typed: string): number => {
 export const FIND_SCRIPT = `{
 const fold = ${fold};
 const rank = ${rank};
-const panel = document.querySelector("dialog");
+const panel = document.querySelector(".finder");
 const box = panel?.querySelector("input");
 const getPeople = async () => {
   const answer = await fetch("/people");
@@ -48,7 +48,7 @@ const open = (side) => {
 };
 addEventListener("click", (e) => {
   if (panel && e.target.closest(".find")) { e.preventDefault(); e.stopImmediatePropagation(); open("right"); }
-  else if (e.target === panel || e.target.closest("dialog a, dialog .close")) panel.close();
+  else if (e.target === panel || e.target.closest(".finder a, .finder .close")) panel.close();
 });
 addEventListener("input", (e) => { if (e.target.form?.matches(".search")) filter(e.target.form); });
 addEventListener("submit", (e) => {
@@ -61,7 +61,7 @@ addEventListener("pagehide", () => panel?.close());
 let from;
 addEventListener("touchstart", (e) => {
   const { clientX: x, clientY: y } = e.touches[0];
-  from = e.touches.length === 1 && !e.target.closest(".week,.touch,input") && !(visualViewport?.scale > 1.05) && { x, y, at: e.timeStamp };
+  from = e.touches.length === 1 && !e.target.closest(".week,.touch,.sheet,input") && !(visualViewport?.scale > 1.05) && { x, y, at: e.timeStamp };
 }, { passive: true });
 addEventListener("touchend", (e) => {
   if (!panel || !from) return;
