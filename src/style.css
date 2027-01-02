@@ -123,7 +123,8 @@ a.company{padding:8px 0}
 .who .face{width:76px;height:76px;font-size:27px}
 .f0{background:light-dark(#d9e7fc,#213f63);color:light-dark(#174a8c,#b5d4ff)}.f1{background:light-dark(#e6e1fa,#403a66);color:light-dark(#4f3c9c,#d6ccff)}.f2{background:light-dark(#d5efe4,#20503f);color:light-dark(#14604a,#a3ecce)}.f3{background:light-dark(#fbdfd8,#5d3830);color:light-dark(#8e2f1a,#ffc3b3)}.f4{background:light-dark(#fbdcec,#5a2f47);color:light-dark(#8a1f57,#ffc0dc)}
 .actions{display:flex;gap:8px;max-width:600px}
-.actions a{flex:1 1 0;text-align:center;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:6px;background:var(--raised);font-weight:600}
+/* Each is as wide as its words plus an equal share of the room left. */
+.actions a{flex:1 1 auto;white-space:nowrap;text-align:center;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:6px;background:var(--raised);font-weight:600}
 .actions a:first-child{background:var(--blue);color:var(--ground)}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 input,button{font:inherit;color:inherit}
