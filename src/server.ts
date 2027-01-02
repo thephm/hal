@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
-import { isLook, lookCookie, lookFrom } from "./look.ts";
+import { isLook, lookCookie } from "./look.ts";
 import { addFollowUp, addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setList, setSnooze, setTalked } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage, traitPage } from "./pages.ts";
+import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
+import { isAccent, isPart, settingCookies, viewFrom, withPart } from "./settings.ts";
 import { isTrait, MAX_TRAIT, newTraits, type Trait, traitKey } from "./traits.ts";
 
 const REREAD_AFTER = 60_000;
@@ -101,13 +102,20 @@ export async function createApp(folder: string, today: () => string = localToday
     const field = (name: string) => (form.get(name) ?? "").replace(/\s+/g, " ").trim();
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
-    const look = lookFrom(request.headers.cookie);
-    const from = /^\/(?:\?day=\d{1,2}|people|browse|(?:company|city|list|dates|skills|interests)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/(?:follow-up|ignore|skills|interests))?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const view = viewFrom(request.headers.cookie);
+    const from = /^\/(?:\?day=\d{1,2}|people|browse|settings|(?:company|city|list|dates|skills|interests)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/(?:follow-up|ignore|skills|interests))?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
 
     if (path === "/look") {
       const chosen = field("look");
-      if (!isLook(chosen)) return send(request, response, 404, notFoundPage(look));
+      if (!isLook(chosen)) return send(request, response, 404, notFoundPage(view));
       return void response.writeHead(303, { ...HEADERS, Location: from, "Set-Cookie": lookCookie(chosen) }).end();
+    }
+
+    if (path === "/settings") {
+      const accent = field("accent"), part = field("hide") || field("show");
+      if (!isAccent(accent) && !isPart(part)) return send(request, response, 404, notFoundPage(view));
+      const chosen = isPart(part) ? withPart(view, part, !field("hide")) : view;
+      return void response.writeHead(303, { ...HEADERS, Location: "/settings", "Set-Cookie": settingCookies(isAccent(accent) ? { ...chosen, accent } : chosen) }).end();
     }
 
     const slug = /^\/person\/([^/]+)\/follow-up$/.exec(path)?.[1];
@@ -119,7 +127,7 @@ export async function createApp(folder: string, today: () => string = localToday
         : draft.title.length > MAX_TITLE ? `Keep it under ${MAX_TITLE} characters.`
         : !isDate(due) || due < today() ? "Pick today or a later day."
         : undefined;
-      if (problem) return send(request, response, 400, followUpPage(person, today(), look, { ...draft, problem }));
+      if (problem) return send(request, response, 400, followUpPage(person, today(), view, { ...draft, problem }));
       await change(async () => {
         // A double tap sends the form twice; save it once.
         const twin = notes.followUps.some((f) => !f.done && f.person === person.slug && f.due === due && f.title === plain(draft.title));
@@ -132,7 +140,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const moving = listed ? notes.people.get(safeDecode(listed)) : undefined;
     if (moving) {
       const list = field("list");
-      if (!isList(list)) return send(request, response, 404, notFoundPage(look));
+      if (!isList(list)) return send(request, response, 404, notFoundPage(view));
       await change(async () => {
         await setList(moving.path, list);
         // Look the person up again: the notes may have been re-read since the request came in.
@@ -147,7 +155,7 @@ export async function createApp(folder: string, today: () => string = localToday
     if (leaving) {
       const choice = field("for");
       const list = isList(choice) ? choice : undefined;
-      if (!list && !["talked", "week", "month", ""].includes(choice)) return send(request, response, 404, notFoundPage(look));
+      if (!list && !["talked", "week", "month", ""].includes(choice)) return send(request, response, 404, notFoundPage(view));
       const talked = choice === "talked" ? today() : undefined;
       const until = choice && !talked && addDays(today(), choice === "week" ? 7 : 30);
       await change(async () => {
@@ -205,7 +213,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
     // Only a follow-up that HAL has read can be changed, so the address can't point at another file.
     const followUp = encoded ? notes.followUps.find((f) => f.id === safeDecode(encoded)) : undefined;
-    if (!followUp) return send(request, response, 404, notFoundPage(look));
+    if (!followUp) return send(request, response, 404, notFoundPage(view));
     await change(() => setDone(folder, followUp.id, what === "done" ? today() : undefined));
     goTo(from);
   };
@@ -220,13 +228,13 @@ export async function createApp(folder: string, today: () => string = localToday
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" }).end(font);
     }
     refresh();
-    const look = lookFrom(request.headers.cookie);
+    const view = viewFrom(request.headers.cookie);
     if (path === "/") {
       const day = Number(new URLSearchParams(query).get("day"));
       const valid = Number.isInteger(day) && day > 0 && day < DAYS_AHEAD;
-      return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, look));
+      return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, view));
     }
-    if (path === "/people") return send(request, response, 200, peoplePage(notes, new URLSearchParams(query).get("q")?.slice(0, 100), look));
+    if (path === "/people") return send(request, response, 200, peoplePage(notes, new URLSearchParams(query).get("q")?.slice(0, 100), view));
     const pictured = /^\/person\/([^/]+)\/picture$/.exec(path)?.[1];
     if (pictured) {
       const file = notes.people.get(safeDecode(pictured))?.picture;
@@ -234,30 +242,31 @@ export async function createApp(folder: string, today: () => string = localToday
       if (!image) return void response.writeHead(404, HEADERS).end();
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
     }
-    if (path === "/browse") return send(request, response, 200, browsePage(look));
+    if (path === "/settings") return send(request, response, 200, settingsPage(view));
+    if (path === "/browse") return send(request, response, 200, browsePage(view));
     const [, group, encoded = ""] = /^\/(company|city|list|dates|skills|interests)\/([^/]+)$/.exec(path) ?? [];
     if (group) {
       const name = safeDecode(encoded);
-      const found = group === "city" ? cityPage(name, notes, look)
-        : isTrait(group) ? traitPage(group, name, notes, look)
-        : group === "list" ? listPage(name, notes, look)
-        : group === "dates" ? datesPage(name, notes, today(), look)
-        : companyPage(name, notes, look);
-      return send(request, response, found ? 200 : 404, found ?? notFoundPage(look));
+      const found = group === "city" ? cityPage(name, notes, view)
+        : isTrait(group) ? traitPage(group, name, notes, view)
+        : group === "list" ? listPage(name, notes, view)
+        : group === "dates" ? datesPage(name, notes, today(), view)
+        : companyPage(name, notes, view);
+      return send(request, response, found ? 200 : 404, found ?? notFoundPage(view));
     }
     const ignoring = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
     if (ignoring) {
       const who = losingTouch(notes.people.values(), today()).find(({ person }) => person.slug === safeDecode(ignoring));
-      return who ? send(request, response, 200, ignorePage(who, notes, look)) : send(request, response, 404, notFoundPage(look));
+      return who ? send(request, response, 200, ignorePage(who, notes, view)) : send(request, response, 404, notFoundPage(view));
     }
     const [, learner, trait = ""] = /^\/person\/([^/]+)\/(skills|interests)$/.exec(path) ?? [];
     const learning = learner ? notes.people.get(safeDecode(learner)) : undefined;
-    if (learning && isTrait(trait)) return send(request, response, 200, addTraitPage(trait, learning, notes, look));
+    if (learning && isTrait(trait)) return send(request, response, 200, addTraitPage(trait, learning, notes, view));
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
-    if (!person) return send(request, response, 404, notFoundPage(look));
-    if (form) return send(request, response, 200, followUpPage(person, today(), look));
-    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), look));
+    if (!person) return send(request, response, 404, notFoundPage(view));
+    if (form) return send(request, response, 200, followUpPage(person, today(), view));
+    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), view));
   };
 
   return createServer((request, response) => {
