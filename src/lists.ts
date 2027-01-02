@@ -5,6 +5,6 @@ export const LISTS = [
   { tag: "clist", letter: "C", meaning: "OK connection. You'd contact them." },
   { tag: "dlist", letter: "D", meaning: "Some connection, like a past colleague." },
   { tag: "elist", letter: "E", meaning: "No connection yet, but you know someone." },
-  { tag: "flist", letter: "F", meaning: "Not someone you want to connect with." },
+  { tag: "flist", letter: "F", meaning: "Not someone you want to connect or stay in touch with." },
 ];
 export const isList = (tag: string): boolean => LISTS.some((list) => list.tag === tag);
