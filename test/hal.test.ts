@@ -327,12 +327,12 @@ test("changing a list touches only that tag", () => {
 test("someone can be moved between lists, and off Losing touch", async () => {
   const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
   const original = await readFile(path, "utf8");
-  assert.match((await get("/")).body, /aria-label="Ignore Henry Whitlock"/);
+  assert.match((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
   const moved = await post("/person/henry-whitlock/list", { list: "flist" });
   assert.equal(moved.headers.location, "/person/henry-whitlock");
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
-  assert.doesNotMatch((await get("/")).body, /aria-label="Ignore Henry Whitlock"/);
+  assert.doesNotMatch((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
   assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
   await post("/person/henry-whitlock/list", { list: "" });
   assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
@@ -420,20 +420,21 @@ test("pictures are found by link or slug, and sent small", async () => {
   assert.equal((await get("/person/mallory/picture")).status, 404);
 });
 
-test("someone can be ignored for a while, or moved down a list", async () => {
+test("a reminder can be put off, or someone moved down a list", async () => {
   const who = (tags: string, more = "") => parsePerson(`---\ntags: [person, ${tags}]\n${more}\n---\n`, "a.md")!;
   assert.deepEqual([who("friend"), who("friend"), who("alist"), who("blist, friend"), who("family"), who("friend", "keep_in_touch: 9")]
     .map((person, i) => demotion(person, [90, 130, 50, 130, 50, 50][i]!)?.tag), ["blist", "clist", "blist", "clist", undefined, undefined]);
 
   const path = join(folder, "People", "gareth-pugh", "Gareth Pugh.md");
   const original = await readFile(path, "utf8");
-  const listed = async () => /aria-label="Ignore Gareth Pugh"/.test((await get("/")).body);
+  const listed = async () => /aria-label="Put off the reminder about Gareth Pugh"/.test((await get("/")).body);
   assert.ok(await listed());
   assert.match((await get("/person/gareth-pugh/ignore")).body, /value="clist">Move to the C list/);
+  assert.match((await get("/person/henry-whitlock/ignore")).body, /Still waiting on you: Send the one-pager/);
   assert.equal((await post("/person/gareth-pugh/ignore", { for: "week" })).headers.location, "/");
   assert.ok(!await listed());
   assert.equal(await readFile(path, "utf8"), original.replace("\n---\n\n#", "\nsnoozed_until: 2027-01-07\n---\n\n#"));
-  assert.match((await get("/person/gareth-pugh")).body, /Off Losing touch until January 7/);
+  assert.match((await get("/person/gareth-pugh")).body, /No reminder until January 7/);
   const { people } = await readNotes(folder, TODAY);
   const back = (day: string) => losingTouch(people.values(), day).some(({ person }) => person.slug === "gareth-pugh");
   assert.deepEqual([back("2027-01-06"), back("2027-01-07")], [false, true]);

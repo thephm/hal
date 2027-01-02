@@ -215,7 +215,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const ignoring = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
     if (ignoring) {
       const who = losingTouch(notes.people.values(), today()).find(({ person }) => person.slug === safeDecode(ignoring));
-      return who ? send(request, response, 200, ignorePage(who, look)) : send(request, response, 404, notFoundPage(look));
+      return who ? send(request, response, 200, ignorePage(who, notes, look)) : send(request, response, 404, notFoundPage(look));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;

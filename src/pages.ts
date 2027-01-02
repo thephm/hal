@@ -169,17 +169,18 @@ const lookToggle = (look: Look, from: string): Html =>
 const topLine = (back: string, words: string, look: Look, from: string): Html =>
   html`<div class="top"><a class="back" href="${back}">${words}</a>${lookToggle(look, from)}</div>`;
 
-/** What to do about someone on Losing touch that you don't want to contact now. */
-function ignoreForm({ person, days }: Drifting): Html {
+/** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
+function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
+  const owed = notes.followUps.filter((f) => !f.done && f.person === person.slug);
   const lower = demotion(person, days);
   const limit = lower && LIMITS[lower.tag];
-  return html`<form class="swap choices" method="post" action="${personUrl(person.slug)}/ignore"><h2>Ignore ${person.name}</h2>
-<button name="for" value="week">Remind me in a week</button><button name="for" value="month">Remind me in a month</button>
+  return html`<form class="swap choices" method="post" action="${personUrl(person.slug)}/ignore"><h2>Remind me about ${person.first}</h2>${owed.length > 0 && html`<p class="s">Still waiting on you: ${owed.map((f) => f.title).join(", ")}</p>`}
+<button name="for" value="week">In a week</button><button name="for" value="month">In a month</button>
 ${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.letter} list<span class="s">${limit ? `Reminds you after ${limit} days` : "No more reminders"}</span></button>`}</form>`;
 }
 
-export function ignorePage(who: Drifting, look: Look = "auto"): string {
-  return page(`Ignore ${who.person.name}`, look, html`${topLine("/", "Back to Today", look, `${personUrl(who.person.slug)}/ignore`)}${ignoreForm(who)}`, false);
+export function ignorePage(who: Drifting, notes: Notes, look: Look = "auto"): string {
+  return page(`Remind me about ${who.person.name}`, look, html`${topLine("/", "Back to Today", look, `${personUrl(who.person.slug)}/ignore`)}${ignoreForm(who, notes)}`, false);
 }
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
@@ -200,7 +201,7 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
   const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
     // Red once it has been twice as long as it should, yellow before that.
     const how = days >= allowed * 2 ? "late" : "soon";
-    return html`<li><a class="tile ${how}-edge" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span><span class="unseen">Last talked ${agoText(person.lastContact!, today)}</span></a><a class="ignore" href="${personUrl(person.slug)}/ignore" data-sheet="ignore-${person.slug}" aria-label="Ignore ${person.name}">${CROSS}</a></li>`;
+    return html`<li><a class="tile ${how}-edge" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span><span class="unseen">Last talked ${agoText(person.lastContact!, today)}</span></a><a class="ignore" href="${personUrl(person.slug)}/ignore" data-sheet="ignore-${person.slug}" aria-label="Put off the reminder about ${person.name}">${CROSS}</a></li>`;
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
@@ -213,7 +214,7 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
 
   return page("HAL", look, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookToggle(look, from)}</div></header>
 <nav class="week" aria-label="Days">${week}</nav>
-${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul>${drifting.slice(0, MAX_TILES).map((who) => html`<dialog class="sheet" id="ignore-${who.person.slug}" aria-label="Ignore ${who.person.name}">${ignoreForm(who)}<button class="cancel">Cancel</button></dialog>`)}</section>`}
+${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul>${drifting.slice(0, MAX_TILES).map((who) => html`<dialog class="sheet" id="ignore-${who.person.slug}" aria-label="Remind me about ${who.person.name}">${ignoreForm(who, notes)}<button class="cancel">Cancel</button></dialog>`)}</section>`}
 <div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
 <div class="stack">${onThisDay.length > 0 && html`<section class="panel"><h2>On this day</h2><ul>${onThisDay.map(occasionRow)}</ul></section>`}
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div></div>`);
@@ -285,7 +286,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${listPanel(person)}
-${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>Off Losing touch until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
+${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
 ${notesPanel(person)}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
