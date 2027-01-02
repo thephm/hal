@@ -127,10 +127,10 @@ const employer = (person: Person): Company | undefined => currentJob(person)?.co
 /** The job someone retired from: the one marked #retired, or the last one for a person tagged `retired`. Anyone working again isn't retired. */
 const retiredFrom = (person: Person): Partial<Position> | undefined => currentJob(person) ? undefined
   : person.positions.findLast((p) => p.retired) ?? (person.tags.includes("retired") ? person.positions.findLast((p) => p.company) ?? {} : undefined);
-/** "Monolith Telecom", or "retired from Monolith Telecom". */
+/** "Monolith Telecom", or "retired, Monolith Telecom". It says "retired from" only when that position is marked #retired. */
 const workText = (person: Person): string | undefined => {
   const retired = retiredFrom(person), place = retired?.company?.name ?? retired?.where;
-  return retired ? `retired${place ? ` from ${place}` : ""}` : employer(person)?.name;
+  return retired ? `retired${place ? `${retired.retired ? " from" : ","} ${place}` : ""}` : employer(person)?.name;
 };
 const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 
@@ -331,7 +331,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, look, html`${topLine(person.name, look, from)}
-<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && "retired from "}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && (retired.retired ? "retired from " : "retired, ")}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>
 ${traitPanel("skills", person, notes)}
@@ -382,7 +382,7 @@ const everyone = (notes: Notes): Person[] => {
 };
 /** A card for one person. The company and the years of `job` show once "More details" is ticked; what they retired from always shows. */
 const personCard = (person: Person, title = person.title, job: Partial<Position> | undefined = currentJob(person) ?? { when: retiredFrom(person)?.when }, retired = retiredFrom(person) && workText(person)): Html =>
-  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, retired && retired[0]!.toUpperCase() + retired.slice(1)].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[job?.company?.name ?? job?.where, job?.when].filter(Boolean).map((line) => html`<span class="s detail">${line!}</span>`)}</a></li>`;
+  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[job?.company?.name ?? job?.where, job?.when].filter(Boolean).map((line) => html`<span class="s detail">${line!}</span>`)}</a></li>`;
 const DETAILS = html`<label class="details"><input type="checkbox" autocomplete="off">More details</label>`;
 const peoplePanel = (heading: string, people: Html[], none: string, details = people.length > 0): Html =>
   html`<section><div class="between"><h2>${heading} <span class="tag">${people.length}</span></h2>${details && DETAILS}</div>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;

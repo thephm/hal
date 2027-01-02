@@ -473,8 +473,8 @@ test("a company page lists who is there now, then alumni", async () => {
   assert.match(person, /<a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
   assert.match(person, /<a class="company whole" href="\/company\/clavius-consulting">Clavius Consulting<\/a>, <a class="company" href="\/city\/ottawa">Ottawa<\/a>/);
   const [now, before] = (await get("/company/monolith-telecom")).body.split(">Alumni ");
-  assert.equal(names(now!).length, 15);
-  assert.deepEqual(names(before!), ["arthur-bell", "gareth-pugh"]);
+  assert.equal(names(now!).length, 14);
+  assert.deepEqual(names(before!), ["arthur-bell", "gareth-pugh", "helene-gagnon"]);
   const clavius = await get("/company/clavius-consulting");
   assert.match(clavius.body, /Nobody you know is there now/);
   assert.deepEqual(names(clavius.body), ["amara-diallo", "priya-raman", "tomas-reyes"]);
@@ -487,12 +487,14 @@ test("someone retired shows the company they retired from", async () => {
   assert.match((await get("/interests/fishing")).body, /<span class="s">Retired from Monolith Telecom<\/span><span class="s detail">2011 to 2025<\/span>/);
   assert.match((await get("/company/monolith-telecom")).body, /Gareth Pugh<\/span><span class="s">Field Technician<\/span><span class="s">Retired<\/span>/);
   assert.match((await get("/people")).body, /Field Technician, retired from Monolith Telecom, St. John&#39;s/);
+  assert.match((await get("/person/helene-gagnon")).body, /retired, <a class="company"/);
   // The tag may be on the person instead, and someone working again isn't retired.
   const card = (tags: string, positions: string) => {
     const person = parsePerson(`---\ntags: [person, ${tags}, alist]\nslug: a\n---\n## Positions\n${positions}\n`, "A.md")!;
-    return /<\/span><span class="t">.*?<\/a>/.exec(listPage("alist", { people: new Map([["a", person]]), followUps: [], skipped: [] })!)![0].match(/Retired[^<]*/)?.[0];
+    return /<\/span><span class="t">.*?<\/a>/.exec(listPage("alist", { people: new Map([["a", person]]), followUps: [], skipped: [] })!)![0].match(/Retired(?:<\/span><span class="s">)?[^<]*/)?.[0];
   };
-  assert.equal(card("retired", "- Cook, [[Acme]], 1990 to 1993"), "Retired from Acme");
+  assert.equal(card("retired", "- Cook, [[Acme]], 1990 to 1993"), "Retired</span><span class=\"s\">Acme");
+  assert.equal(card("retired", "- Cook, [[Acme]], 1990 to 1993 #retired"), "Retired from Acme");
   assert.equal(card("retired", ""), "Retired");
   assert.equal(card("friend", "- Cook, [[Acme]], 1990 to 1993 #retired\n- Guide, [[Parks]], 1994 #current"), undefined);
   assert.equal(card("friend", "- Cook, [[Acme]], 1990 to 1993"), undefined);

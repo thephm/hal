@@ -41,7 +41,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Long notes** show three lines. Tap one to open or close it.
 - **More details**, above the cards of people, adds where each works now and since when. On a company's page it adds their years there. The phone remembers your choice.
 - **Cities** come from `city` on a person. A city named under `## Positions` is a link too, when someone in your notes lives there. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
-- **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. Ending the line with `#retired`, or tagging the person `retired`, shows "Retired from" and the company on their card and page. A company without a link is recognized if another note links to it.
+- **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. Ending the line with `#retired` shows "Retired from" and the company on their card and page. Tagging the person `retired` instead shows "Retired" and their last company. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
 A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.
