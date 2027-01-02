@@ -116,8 +116,7 @@ button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid va
 .check span{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:1;color:var(--ground)}
 .check:active span,.done .check span{background:var(--blue)}
 /* As wide as the circle on a follow-up, so the words line up. */
-.sign{flex:none;width:28px;height:28px;margin:0 2px 0 -2px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sign.deathday{stroke:var(--soft)}
+.row .face{width:32px;height:32px;margin-right:-4px;font-size:12px}
 .done .t{text-decoration:line-through;color:var(--soft)}
 /* Hidden, not removed, so the title keeps its line breaks and the list does not jump. */
 .done .tag{visibility:hidden}

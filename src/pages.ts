@@ -5,7 +5,7 @@ import { FIND_SCRIPT, fold, rank } from "./find.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
-import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
+import { monthDay, type Occasion, occasions } from "./occasions.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
@@ -131,11 +131,6 @@ function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: stri
   return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
 }
 
-const ICONS: Record<Kind, string> = {
-  birthday: "M4 20h16v-8H4zM4 16h16M12 12V8M12 5v.01",
-  anniversary: "M9 9a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M15 4a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11",
-  deathday: "M9 21h6V11H9zM12 11V8M12 2.5c2 2.2 2 5.5 0 5.5s-2-3.3 0-5.5",
-};
 
 function occasionText({ person, kind, years }: Occasion): string {
   const count = years && `${years} ${years === 1 ? "year" : "years"}`;
@@ -145,7 +140,7 @@ function occasionText({ person, kind, years }: Occasion): string {
 }
 
 const occasionRow = (occasion: Occasion): Html =>
-  html`<li><div class="row"><svg class="sign ${occasion.kind}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[occasion.kind]}"/></svg><a class="grow" href="${personUrl(occasion.person.slug)}"><span class="t">${occasion.person.name}</span><span class="s">${occasionText(occasion)}</span></a></div></li>`;
+  html`<li><a class="row" href="${personUrl(occasion.person.slug)}">${face(occasion.person.name, occasion.person)}<span class="grow"><span class="t">${occasion.person.name}</span><span class="s">${occasionText(occasion)}</span></span></a></li>`;
 
 /** Enough to swipe through; more would only slow the page down. */
 const MAX_TILES = 30;
