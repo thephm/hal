@@ -62,12 +62,17 @@ addEventListener("submit", async (e) => {
       });
       return e.submitter.dispatchEvent(new Event("removed", { bubbles: true }));
     }
-    const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
-    fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
-    $("main").replaceWith(fresh.querySelector("main"));
-    putBack(at);
-    document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
-    (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : buttons()[n])?.focus({ preventScroll: true });
+    const swap = () => {
+      const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
+      fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
+      $("main").replaceWith(fresh.querySelector("main"));
+      putBack(at);
+      document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
+      (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : buttons()[n])?.focus({ preventScroll: true });
+    };
+    // A panel is part of what is swapped, so it fades away rather than vanish.
+    if (form.closest("dialog") && document.startViewTransition) await document.startViewTransition(swap).updateCallbackDone;
+    else swap();
   } catch {
     // Sending it the plain way leaves out which button was pressed.
     if (e.submitter?.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: e.submitter.name, value: e.submitter.value }));
@@ -149,7 +154,7 @@ const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 function face(name: string, person?: Person): Html {
   const words = name.split(/\s+/).filter(Boolean);
   const initials = [words[0], words.length > 1 ? words.at(-1) : undefined].map((w) => (w ? [...w][0] : "")).join("");
-  return html`<span class="face" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="async">`}</span>`;
+  return html`<span class="face" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="sync">`}</span>`;
 }
 
 function dueClass(due: string, today: string): string {

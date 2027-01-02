@@ -2,15 +2,17 @@
 @font-face{font-family:Plex;font-weight:500;font-display:swap;src:url(/fonts/500.woff2) format("woff2")}
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(/fonts/600.woff2) format("woff2")}
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
-:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
+:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:#fff;--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
 /* The colour picked in Settings, for links and the main buttons. */
-:root,[data-accent=purple]{--accent:light-dark(#7b189f,#c966f0);--fill:#7b189f}
+:root,[data-accent=purple]{--accent:light-dark(#7852ee,#a882ff);--fill:#8a5cf5}
 [data-accent=blue]{--accent:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8)}
 [data-accent=teal]{--accent:light-dark(#0b6470,#2fb8c6);--fill:light-dark(#0b6470,#0d7582)}
 [data-accent=rose]{--accent:light-dark(#a8125c,#ff6fa8);--fill:light-dark(#a8125c,#c01c6c)}
+/* A little deeper, to stand out on the cream. */
+[data-look=reading][data-accent=purple]{--accent:#6f47e8}
 [data-look=light]{color-scheme:light}
 [data-look=dark]{color-scheme:dark}
-[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--on-fill:#f5ead6;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
+[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 15px/1.45 var(--type);-webkit-text-size-adjust:100%}
 h1,h2,p,ul{margin:0;padding:0}
@@ -45,13 +47,20 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .find:focus-visible{border-radius:50%}
 .find svg,.close svg,.remove svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 html{overscroll-behavior-x:none}
-.side{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);animation:slide .16s ease-out}
+.side{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);--shut:translateX(var(--away,100%))}
 .filters{inset:0 auto 0 0;--away:-100%}
-dialog::backdrop{background:#0008}
-@keyframes slide{from{transform:translateX(var(--away,100%))}}
-@media(prefers-reduced-motion:reduce){dialog{animation:none}}
-.sheet{width:min(100%,480px);max-width:none;margin:auto auto 0;border:0;border-radius:16px 16px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom));background:var(--panel);color:var(--ink);animation:rise .16s ease-out}
-@keyframes rise{from{transform:translateY(100%)}}
+/* Panels glide in and out. The browser keeps a closing one on top until it is out of sight. */
+dialog{transform:var(--shut);transition:transform .2s cubic-bezier(.2,.7,.3,1),overlay .2s allow-discrete,display .2s allow-discrete}
+dialog[open]{transform:none}
+dialog::backdrop{background:#0000;transition:background-color .2s,overlay .2s allow-discrete,display .2s allow-discrete}
+dialog[open]::backdrop{background:#0008}
+@starting-style{dialog[open]{transform:var(--shut)}dialog[open]::backdrop{background:#0000}}
+/* One page fades into the next. What is the same on both stays still. */
+@view-transition{navigation:auto}
+::view-transition{pointer-events:none}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.18s;animation-timing-function:ease-out}
+@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}dialog,dialog::backdrop{transition:none}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none}}
+.sheet{width:min(100%,480px);max-width:none;margin:auto auto 0;border:0;border-radius:16px 16px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom));background:var(--panel);color:var(--ink);--shut:translateY(100%)}
 .choices{display:flex;flex-direction:column;gap:8px}
 .choices h2{padding-bottom:6px}
 .choices button,.cancel{width:100%;min-height:52px;padding:8px 16px;border-radius:6px;background:var(--raised);font-weight:600;text-align:center}
