@@ -2,16 +2,21 @@
 @font-face{font-family:Plex;font-weight:500;font-display:swap;src:url(/fonts/500.woff2) format("woff2")}
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(/fonts/600.woff2) format("woff2")}
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
-:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--blue:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
+:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
+/* The colour picked in Settings, for links and the main buttons. */
+:root,[data-accent=purple]{--accent:light-dark(#5b1fb3,#a970ff);--fill:light-dark(#5b1fb3,#7430e0)}
+[data-accent=blue]{--accent:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8)}
+[data-accent=teal]{--accent:light-dark(#0b6470,#2fb8c6);--fill:light-dark(#0b6470,#0d7582)}
+[data-accent=rose]{--accent:light-dark(#a8125c,#ff6fa8);--fill:light-dark(#a8125c,#c01c6c)}
 [data-look=light]{color-scheme:light}
 [data-look=dark]{color-scheme:dark}
-[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--blue:#7a4314;--fill:#7a4314;--on-fill:#f5ead6;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
+[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--on-fill:#f5ead6;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 15px/1.45 var(--type);-webkit-text-size-adjust:100%}
 h1,h2,p,ul{margin:0;padding:0}
 ul{list-style:none}
 a{color:inherit;text-decoration:none}
-a:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
+a:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
 h1{font-size:30px;line-height:1.15;font-weight:600;text-wrap:balance}
 h2{font-size:17px;font-weight:600}
 main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(var(--side),env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
@@ -51,9 +56,9 @@ dialog::backdrop{background:#0008}
 .choices h2{padding-bottom:6px}
 .choices button,.cancel{width:100%;min-height:52px;padding:8px 16px;border-radius:6px;background:var(--raised);font-weight:600;text-align:center}
 .choices .s{font-weight:400}
-.cancel{margin-top:8px;background:none;color:var(--blue)}
+.cancel{margin-top:8px;background:none;color:var(--accent)}
 .snoozed{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px}
-.snoozed button{flex:none;min-height:44px;padding:0 8px;font-weight:600;color:var(--blue)}
+.snoozed button{flex:none;min-height:44px;padding:0 8px;font-weight:600;color:var(--accent)}
 .touch li{position:relative}
 .ignore{position:absolute;top:0;right:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:color-mix(in srgb,var(--soft) 66%,var(--panel))}
 .ignore svg{width:16px;height:16px;transform:translate(6px,-6px);fill:none;stroke:currentColor;stroke-width:3.8;stroke-linecap:round}
@@ -71,7 +76,7 @@ dialog::backdrop{background:#0008}
 .crumbs li[hidden]{display:none}
 .crumbs li:first-child,.crumbs li:has(button),.crumbs.unfolded li{flex:none}
 .crumbs li:not(:last-child)::after{content:"";flex:none;width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 2px 0 -2px}
-.crumbs a,.crumbs button{overflow:hidden;text-overflow:ellipsis;line-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
+.crumbs a,.crumbs button{overflow:hidden;text-overflow:ellipsis;line-height:44px;padding:0 8px;font-weight:500;color:var(--accent)}
 .crumbs button{min-width:36px;border:0;background:none;font-family:inherit;font-size:inherit}
 .crumbs [aria-current]{display:block;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
 .finder .back{flex:none}
@@ -92,7 +97,7 @@ dialog::backdrop{background:#0008}
 .week a{flex:0 0 min(64px,calc((100% - 28px)/7.5));text-align:center;padding:2px 0 4px}
 .date{display:block;padding:5px 0;border-radius:10px;line-height:1.2}
 .week b{display:block;font-size:19px;font-weight:600;line-height:1.2}
-.week a:first-child:not([aria-current]){color:var(--blue)}
+.week a:first-child:not([aria-current]){color:var(--accent)}
 .week i{display:flex;justify-content:center;gap:4px;height:6px;margin-top:5px}
 .week i span{width:6px;height:6px;border-radius:50%;background:var(--late)}
 .week i .special{background:var(--gold)}
@@ -111,8 +116,8 @@ dialog::backdrop{background:#0008}
 .cards .tile{display:flex;flex-direction:column;align-items:center;text-align:center;height:100%;padding:14px 4px}
 /* The frame lights up under a finger or the mouse, and stays lit while the person opens. */
 :is(.cards,.touch) .tile{border:1px solid var(--frame);transition:border-color .1s}
-:is(.cards,.touch) .tile:is(:active,:focus){border-color:var(--blue)}
-@media(hover:hover){:is(.cards,.touch) .tile:hover{border-color:var(--blue)}}
+:is(.cards,.touch) .tile:is(:active,:focus){border-color:var(--accent)}
+@media(hover:hover){:is(.cards,.touch) .tile:hover{border-color:var(--accent)}}
 .cards .face{width:64px;height:64px;margin-bottom:8px;font-size:21px}
 .cards .s{text-wrap:balance}
 /* Dates line up along the bottom, however much is above them. */
@@ -125,11 +130,11 @@ main:has(.details :checked) .detail{display:block}
 .details input{width:20px;height:20px;margin:0;accent-color:var(--fill)}
 .cards .t{font-weight:600;line-height:1.25}
 .top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
-.back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
-.link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
+.back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--accent)}
+.link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--accent)}
 .who{display:flex;align-items:center;gap:16px}
 .who .s{font-size:15px}
-.company{color:var(--blue);font-weight:500}
+.company{color:var(--accent);font-weight:500}
 /* Taller than the words, so it is easy to tap. */
 /* A name moves to the next line in one piece, and takes its comma along. */
 .whole-name{display:inline-block;text-wrap:balance}
@@ -148,12 +153,12 @@ a.company{padding:8px 0}
 .facts .tile:not(.pick){flex:1 1 auto;padding-inline:12px}
 input,button{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer}
-button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid var(--accent);outline-offset:2px}
 .row form{flex:none}
 .check{width:44px;height:44px;margin:0 -6px 0 -10px;display:flex;align-items:center;justify-content:center;border-radius:50%}
-.check span{width:24px;height:24px;border-radius:50%;border:2px solid var(--blue)}
+.check span{width:24px;height:24px;border-radius:50%;border:2px solid var(--accent)}
 .check span{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:1;color:var(--ground)}
-.check:active span,.done .check span{background:var(--blue)}
+.check:active span,.done .check span{background:var(--accent)}
 /* As wide as the circle on a follow-up, so the words line up. */
 .row .face{width:32px;height:32px;margin-right:-4px;font-size:12px}
 .done .t{text-decoration:line-through;color:var(--soft)}
@@ -172,12 +177,22 @@ legend{padding:0 0 6px;font-weight:500}
 .end{display:flex;gap:8px}
 .drop{flex:none;display:flex;align-items:center;padding:0 20px;border-radius:6px;background:var(--raised);font-weight:600}
 .save{flex:1 1 auto;min-height:48px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
+.colours{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:6px 0 2px}
+.colours button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0;border-radius:6px;font-size:14px}
+.colours [aria-pressed=true]{background:var(--raised);font-weight:600}
+.dot{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--fill);color:var(--on-fill);font-size:20px;font-weight:600}
+.switch{width:100%;min-height:52px;text-align:left}
+.switch i{flex:none;width:46px;height:28px;padding:3px;border-radius:14px;background:light-dark(#858b93,#63676e)}
+.switch i::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .12s}
+.switch[aria-checked=true] i{background:var(--fill)}
+.switch[aria-checked=true] i::before{transform:translateX(18px)}
+.switch[aria-checked=false] span{color:var(--soft)}
 /* The list tile, and the choices that open below it, over the page. */
 .pick{position:relative;flex:0 0 auto;padding:0}
 .pick summary{height:100%;padding:14px 12px;text-align:center;border-radius:8px;cursor:pointer;list-style:none}
 .pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Edged and lettered in the colour of the list. */
-.pick summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list,var(--blue))}
+.pick summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list,var(--accent))}
 summary::-webkit-details-marker{display:none}
 .pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}
 .pick button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:5px 8px;border-radius:6px;text-align:left;font-size:15px}
@@ -191,15 +206,15 @@ summary::-webkit-details-marker{display:none}
 /* From green to red. E is grey: there is no connection to judge yet. */
 .pick form{--list:light-dark(#626c75,#9aa3ab)}
 .alist{--list:light-dark(#08783a,#2fd47a)}.blist{--list:light-dark(#4f9300,#a8dc4e)}.clist{--list:light-dark(#e67300,#ffcb52)}.dlist{--list:light-dark(#d93c00,#ff9340)}.elist{--list:light-dark(#626c75,#9aa3ab)}.flist{--list:light-dark(#b0103a,#ff5d52)}
-.more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
+.more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--accent)}
 /* A row may run a little into the margin, so a button that nearly fits stays beside the others. */
 .traits ul{display:flex;flex-wrap:wrap;gap:6px;margin-right:-10px;padding:8px 0 2px}
 .traits li{max-width:100%;overflow-wrap:anywhere}
 .traits li>:is(a,span){display:flex;align-items:center;min-height:36px;padding:3px 8px;border-radius:6px;background:var(--raised);font-weight:500}
 /* Shared with other people, so it opens a page of them. */
 .traits li:not(.new)>a{box-shadow:inset 0 0 0 1.5px var(--edge);transition:box-shadow .1s}
-.traits li:not(.new)>a:is(:active,:focus){box-shadow:inset 0 0 0 1.5px var(--blue)}
-@media(hover:hover){.traits li:not(.new)>a:hover{box-shadow:inset 0 0 0 1.5px var(--blue)}}
+.traits li:not(.new)>a:is(:active,:focus){box-shadow:inset 0 0 0 1.5px var(--accent)}
+@media(hover:hover){.traits li:not(.new)>a:hover{box-shadow:inset 0 0 0 1.5px var(--accent)}}
 /* The ones past the eighth wait for "Show all". */
 .traits .long li:nth-child(n+9):not(.new){display:none}
 .traits:has(.more[open]) li:nth-child(n+9){display:block}
@@ -229,8 +244,8 @@ summary::-webkit-details-marker{display:none}
 .tie{display:flex;gap:12px;align-items:center;min-height:56px}
 .tie .t,.tie .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{flex:none;width:72px;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
-.bar span{display:block;height:100%;border-radius:4px;background:var(--blue)}
-@media(hover:hover){a.grow:hover .t,a.tile:hover .t,a.tie:hover .t{color:var(--blue)}.week a:not([aria-current]):hover .date{background:var(--panel)}}
+.bar span{display:block;height:100%;border-radius:4px;background:var(--accent)}
+@media(hover:hover){a.grow:hover .t,a.tile:hover .t,a.tie:hover .t{color:var(--accent)}.week a:not([aria-current]):hover .date{background:var(--panel)}}
 @media(hover:hover){.week,.touch{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
 @media(min-width:821px){
 main{padding:32px 32px 96px;gap:18px}

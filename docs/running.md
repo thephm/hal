@@ -21,7 +21,9 @@ HAL writes files in the `Follow-ups` folder. In a person's note it changes only 
 
 The button at the top of every page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
-To browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
+**Settings** is at the bottom of the menu that a swipe to the right opens. It changes the colour of links and buttons (purple, blue, teal or rose) and turns off parts of Today and of a person's page. This only hides them: nothing changes in your notes. Each browser remembers its own settings.
+
+To open the menu and browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
 
 The trail at the top of a page starts at Home, which is Today, and shows the pages you came through. When they don't fit, the oldest fold into a "…": tap it to see them all. Anything picked from a side panel (a list, dates or a search) starts a new trail. Tap any of them to go back there. The phone's Back button closes an open panel, or else goes back a page.
 

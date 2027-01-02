@@ -192,7 +192,7 @@ test("Today and each day show what falls on it", async () => {
 
 test("the look is remembered, and only known looks are taken", async () => {
   const at = (path: string, cookie = "") => get(path, { cookie });
-  assert.match((await at("/")).body, /<html lang="en" data-look="auto">/);
+  assert.match((await at("/")).body, /<html lang="en" data-look="auto" data-accent="purple">/);
   for (const path of ["/", "/person/fiona-obrien", "/person/fiona-obrien/follow-up", "/nope"]) {
     assert.match((await at(path, "a=b; look=reading")).body, /data-look="reading"/, path);
   }
@@ -447,6 +447,38 @@ test("a reminder can be put off, or someone moved down a list", async () => {
   assert.ok(!await listed());
   assert.equal((await post("/person/gareth-pugh/ignore", { for: "year" })).status, 404);
   await writeFile(path, original);
+});
+
+test("settings: the colour, and what each page shows", async () => {
+  const at = (path: string, cookie = "") => get(path, { cookie });
+  const settings = (await at("/settings", "accent=teal; hidden=skills.nonsense.week")).body;
+  assert.match(settings, /data-accent="teal"/);
+  assert.match(settings, /value="teal" aria-pressed="true"/);
+  assert.match(settings, /aria-checked="false" name="show" value="skills"/);
+  assert.match(settings, /aria-checked="true" name="hide" value="interests"/);
+  assert.match((await at("/", 'accent="><script>')).body, /data-accent="purple"/);
+  assert.match((await at("/browse")).body, /href="\/settings"/);
+
+  const chosen = (sent: Record<string, string>, cookie = "") => post("/settings", sent, { cookie });
+  const set = async (sent: Record<string, string>, cookie = "") => ((await chosen(sent, cookie)).headers["set-cookie"] as string[]).map((c) => c.split(";")[0]);
+  assert.deepEqual(await set({ accent: "blue" }, "hidden=skills"), ["accent=blue", "hidden=skills"]);
+  assert.deepEqual(await set({ hide: "week" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=week.skills"]);
+  assert.deepEqual(await set({ show: "skills" }, "hidden=skills"), ["accent=purple", "hidden="]);
+  for (const wrong of [{ accent: "pink" }, { hide: "constructor" }, {}]) assert.equal((await chosen(wrong as Record<string, string>)).status, 404);
+
+  const today = (await at("/")).body, person = (await at("/person/ingrid-solberg")).body;
+  const parts: [string, string, RegExp][] = [
+    ["/", "week", /<nav class="week"/], ["/", "touch", /<ul class="touch"/], ["/", "waiting", /<h2>Waiting on you/],
+    ["/person/ingrid-solberg", "facts", /<div class="facts"/], ["/person/ingrid-solberg", "skills", /<h2>Skills/], ["/person/ingrid-solberg", "interests", /<h2>Interests/],
+    ["/person/ingrid-solberg", "notes", /<h2>Notes/], ["/person/ingrid-solberg", "work", /<h2>Work/], ["/person/ingrid-solberg", "contact", /<h2>Contact/],
+  ];
+  for (const [path, part, there] of parts) {
+    assert.match(path === "/" ? today : person, there, part);
+    assert.doesNotMatch((await at(path, `hidden=${part}`)).body, there, part);
+  }
+  // A day picked from the dates still shows what is on it.
+  assert.match((await at("/?day=1", "hidden=waiting.special")).body, /<h2>Follow-ups/);
+  assert.match((await at("/", "hidden=week.touch.waiting.special.later")).body, /Everything here is turned off/);
 });
 
 test("every page can change the look, and comes back to itself", async () => {
