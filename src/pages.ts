@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
+import { FILL_SCRIPT } from "./fill.ts";
 import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
 import { datedNote, finishedNote } from "./notes.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
@@ -87,6 +88,7 @@ const SCRIPTS = `${SCRIPT}
 ${FIND_SCRIPT}
 ${SHEET_SCRIPT}
 ${SHARE_SCRIPT}
+${FILL_SCRIPT}
 ${LAYER_SCRIPT}
 ${TRAIL_SCRIPT}`;
 /** Lets the browser run those scripts and no others. */

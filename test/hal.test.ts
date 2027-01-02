@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
 import { withDone, withFollowUp, withItem, withLine, withUndone, withList, withNote, withoutItem } from "../src/write.ts";
+import { fewestRows } from "../src/fill.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { listPage, todayPage } from "../src/pages.ts";
@@ -912,4 +913,17 @@ followup_date: 2027-02-01
   assert.match(String((await shareFile(person, "txt", new Set(["followups"]))).data), /- Lunch, due .*\n- Book coffee, done /);
   assert.equal(fileName({ ...person, name: "A/B: C?" }, "pdf"), "A B C.pdf");
   assert.match((await shareFile(person, "pdf", all)).data.toString("latin1"), /^%PDF-/);
+});
+
+test("skills are put in the order that takes the fewest rows", () => {
+  // Negotiation, Sales, Customer research, Data, Code review, Add: three rows as they come, two when rearranged.
+  assert.deepEqual(fewestRows([103, 53, 158, 50, 109, 47], 297, 6), [2, 4, 0, 1, 3, 5]);
+  // Nothing to gain, so nothing moves.
+  assert.deepEqual(fewestRows([60, 100, 47], 297, 6), [0, 1, 2]);
+  assert.deepEqual(fewestRows([250, 250, 100, 47], 297, 6), [0, 1, 2, 3]);
+  // Add is always last, and one that is wider than the row still gets a place.
+  const order = fewestRows([40, 200, 400, 90, 200, 90, 47], 297, 6);
+  assert.equal(order.at(-1), 6);
+  assert.deepEqual(order.toSorted((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(fewestRows([47], 297, 6), [0]);
 });

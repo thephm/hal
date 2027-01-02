@@ -252,7 +252,7 @@ summary::-webkit-details-marker{display:none}
 .options .remove svg{width:20px;height:20px}
 .top .share{margin:0 -14px 0 0}
 /* Taller than the words, so it is easy to tap, without taking more room. */
-.open{display:inline-block;padding:10px 12px 12px 0;margin:-8px 0 -12px;color:var(--accent);font-weight:500}
+.open{display:inline-block;font-size:15px;padding:10px 12px 12px 0;margin:-8px 0 -12px;color:var(--accent);font-weight:500}
 .chips.two{grid-template-columns:1fr 1fr}
 .sharing legend{font-size:17px;font-weight:600}
 /* Text and Markdown can't hold a picture. */
