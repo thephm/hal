@@ -8,6 +8,7 @@ import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
+import { TRAIL_SCRIPT } from "./trail.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
@@ -48,6 +49,7 @@ addEventListener("submit", async (e) => {
       return $(".look button").focus({ preventScroll: true });
     }
     const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
+    fresh.querySelector(".top .back")?.replaceWith($(".top .back"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
     document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
@@ -57,7 +59,8 @@ addEventListener("submit", async (e) => {
 }`;
 const SCRIPTS = `${SCRIPT}
 ${FIND_SCRIPT}
-${SHEET_SCRIPT}`;
+${SHEET_SCRIPT}
+${TRAIL_SCRIPT}`;
 /** Lets the browser run those scripts and no others. */
 export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPTS).digest("base64")}`;
 
@@ -171,8 +174,9 @@ const lookToggle = (look: Look, from: string): Html =>
   html`<span class="looks">${look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from)}</span>`;
 
 /** The first line of every page but Today: the way back, and the look button. */
-const topLine = (back: string, words: string, look: Look, from: string): Html =>
-  html`<div class="top"><a class="back" href="${back}">${words}</a>${lookToggle(look, from)}</div>`;
+/** `pass` is for a page that Back should skip, such as a form. */
+const topLine = (back: string, words: string, look: Look, from: string, pass = false): Html =>
+  html`<div class="top" ${pass && html`data-pass`}><a class="back" href="${back}">${words}</a>${lookToggle(look, from)}</div>`;
 
 /** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
 function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
@@ -185,7 +189,7 @@ ${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.lett
 }
 
 export function ignorePage(who: Drifting, notes: Notes, look: Look = "auto"): string {
-  return page(`Remind me about ${who.person.name}`, look, html`${topLine("/", "Back to Today", look, `${personUrl(who.person.slug)}/ignore`)}${ignoreForm(who, notes)}`, false);
+  return page(`Remind me about ${who.person.name}`, look, html`${topLine("/", "Back to Today", look, `${personUrl(who.person.slug)}/ignore`, true)}${ignoreForm(who, notes)}`, false);
 }
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
@@ -313,7 +317,7 @@ export function followUpPage(person: Person, today: string, look: Look = "auto",
   const url = personUrl(person.slug);
   const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
-  return page(`Follow up with ${person.name}`, look, html`${topLine(url, `Back to ${person.first}`, look, `${url}/follow-up`)}
+  return page(`Follow up with ${person.name}`, look, html`${topLine(url, `Back to ${person.name}`, look, `${url}/follow-up`, true)}
 <h1>Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
@@ -414,4 +418,4 @@ ${searchBox(typed)}
 }
 
 export const notFoundPage = (look: Look = "auto"): string =>
-  page("Not found", look, html`${topLine("/", "Back to Today", look, "/")}<h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);
+  page("Not found", look, html`${topLine("/", "Back to Today", look, "/", true)}<h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);

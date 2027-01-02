@@ -16,6 +16,7 @@ import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
 import { pictureIn } from "../src/pictures.ts";
 import { demotion, losingTouch } from "../src/touch.ts";
+import { type Spot, trailTo } from "../src/trail.ts";
 
 const TODAY = "2026-12-31";
 let folder: string;
@@ -521,4 +522,24 @@ test("saying you connected sets last_contact and ends the reminder", async () =>
   assert.doesNotMatch((await get("/")).body, /reminder about Ingrid/);
   assert.equal((await readNotes(folder, TODAY)).people.get("ingrid-solberg")!.lastContact, TODAY);
   await writeFile(path, original);
+});
+
+test("the Back link leads to the page you came from", () => {
+  const at = (left: Spot | undefined, url: string, pass = false, returning = false): Spot =>
+    ({ url, name: url, n: left ? left.n + 1 : 0, pass, trail: trailTo(left, url, returning) });
+  const behind = (spot: Spot) => spot.trail.map((stop) => stop.url);
+  const today = at(undefined, "/?day=3");
+  const ann = at(today, "/person/ann");
+  const city = at(ann, "/city/ottawa");
+  const ben = at(city, "/person/ben");
+  assert.deepEqual(behind(ben), ["/?day=3", "/person/ann", "/city/ottawa"]);
+  assert.deepEqual(behind(at(ben, "/city/ottawa")), ["/?day=3", "/person/ann", "/city/ottawa", "/person/ben"]);
+  assert.deepEqual(behind(at(ben, "/city/ottawa", false, true)), ["/?day=3", "/person/ann"]);
+  // A form is never somewhere to go back to, and saving it doesn't lead back to the same person.
+  const form = at(ben, "/person/ben/follow-up", true);
+  assert.equal(behind(form).at(-1), "/person/ben");
+  assert.deepEqual(behind(at(at(form, "/person/ben/follow-up", true), "/person/ben")), behind(ben));
+  assert.equal(behind(at(form, "/person/cy")).at(-1), "/person/ben");
+  assert.deepEqual(behind(at(ben, "/person/ben")), behind(ben));
+  assert.deepEqual(behind(at(ben, "/")), []);
 });

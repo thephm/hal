@@ -23,6 +23,8 @@ The button at the top of every page switches the look: light, dark, then reading
 
 To browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
 
+The link at the top of a page goes back to the page you came from, by name, and the phone's own Back button does the same.
+
 To find someone, swipe left on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
 
 ## What it reads

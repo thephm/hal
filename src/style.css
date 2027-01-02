@@ -55,13 +55,14 @@ dialog::backdrop{background:#0008}
 .snoozed{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px}
 .snoozed button{flex:none;min-height:44px;padding:0 8px;font-weight:600;color:var(--blue)}
 .touch li{position:relative}
-.ignore{position:absolute;top:0;right:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--soft)}
-.ignore svg{width:16px;height:16px;transform:translate(6px,-6px);fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.ignore{position:absolute;top:0;right:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:color-mix(in srgb,var(--soft) 66%,var(--panel))}
+.ignore svg{width:16px;height:16px;transform:translate(6px,-6px);fill:none;stroke:currentColor;stroke-width:3.8;stroke-linecap:round}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .side>div{position:relative;display:flex;flex-direction:column;height:100%;padding:max(14px,env(safe-area-inset-top)) 16px 0}
 .filters>div{overflow-y:auto}
 .filters h2{flex:none;line-height:48px;padding:0}
 .filters .stack{padding-bottom:16px}
+.top .back{display:block;min-width:0;line-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .finder .back{flex:none}
 .finder .search{margin-right:48px}
 .finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
