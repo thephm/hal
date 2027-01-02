@@ -1,7 +1,8 @@
 // The phone's Back button closes an open panel before it leaves the page. Opening a panel adds a step to the
 // browser's history, which Back then uses up; closing it any other way takes that step out again.
 export const LAYER_SCRIPT = `{
-const shown = () => document.querySelector("dialog[open]");
+const shown = () => document.querySelector("dialog[open],.pick[open]");
+const shut = (layer) => layer?.close ? layer.close() : layer && (layer.open = false);
 let added = false;
 if (history.state?.panel) history.back();
 new MutationObserver(() => {
@@ -13,7 +14,7 @@ new MutationObserver(() => {
 addEventListener("popstate", () => {
   if (!added) return;
   added = false;
-  shown()?.close();
+  shut(shown());
 });
 addEventListener("click", (e) => {
   const link = e.target.closest("dialog[open] a[href]:not([data-filters])");

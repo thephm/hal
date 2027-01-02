@@ -126,7 +126,8 @@ a.company{padding:8px 0}
 /* Each is as wide as its words plus an equal share of the room left. */
 .actions a{flex:1 1 auto;white-space:nowrap;text-align:center;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:6px;background:var(--raised);font-weight:600}
 .actions a:first-child{background:var(--blue);color:var(--ground)}
-.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.facts{display:flex;gap:8px;max-width:600px}
+.facts .tile:not(.pick){flex:1 1 auto;padding-inline:12px}
 input,button{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer}
 button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid var(--blue);outline-offset:2px}
@@ -151,18 +152,22 @@ legend{padding:0 0 6px;font-weight:500}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--blue);color:var(--ground);font-weight:600}
 .save{min-height:48px;border-radius:6px;background:var(--blue);color:var(--ground);font-weight:600}
-.lists{position:relative}
-/* The ? sits beside the heading, and its answer opens below the letters so they stay put. */
-.lists summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--blue)}
+/* The list tile, and the choices that open below it, over the page. */
+.pick{position:relative;flex:0 0 auto;padding:0}
+.pick summary{height:100%;padding:14px 12px;border-radius:8px;cursor:pointer;list-style:none}
+.pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pick summary .t{color:var(--list,var(--ink))}
+.pick summary[class] .t{font-weight:700}
 summary::-webkit-details-marker{display:none}
-.lists summary::before{content:"";position:absolute;width:24px;height:24px;border:2px solid currentColor;border-radius:50%}
-.lists summary:focus-visible{outline:3px solid var(--blue);outline-offset:-2px;border-radius:6px}
-.why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}
+.pick button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:5px 8px;border-radius:6px;text-align:left;font-size:15px}
+.pick b{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:2px solid var(--list,var(--edge));border-radius:6px;font-weight:600}
+.pick [aria-pressed=true]{background:var(--raised)}
+.pick [aria-pressed=true] b{background:var(--list,var(--edge));color:var(--on,var(--ground))}
+.pick form .s{margin-top:4px;padding:10px 8px 6px;border-top:1px solid var(--line)}
 .letters{display:flex;gap:6px;padding:8px 0}
-.letters form,.letters a{flex:1 1 0}
+.letters a{flex:1 1 0}
 .letters a{display:flex;align-items:center;justify-content:center;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
-.letters button{width:100%;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
-.letters [aria-pressed=true]{background:var(--list);color:var(--on,var(--ground))}
 .alist{--list:light-dark(#08783a,#3df08f)}.blist{--list:light-dark(#1f7d4b,#36c97c)}.clist{--list:light-dark(#3a7a59,#33a56b)}.dlist{--list:light-dark(#56755f,#38805b);--on:#fff}.elist{--list:light-dark(#626c75,#93a3ab)}.flist{--list:light-dark(#c2331f,#ff6b5e)}
 .more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
 /* A row may run a little into the margin, so a button that nearly fits stays beside the others. */
@@ -202,7 +207,6 @@ summary::-webkit-details-marker{display:none}
 @media(min-width:821px){
 main{padding:32px 32px 96px;gap:18px}
 .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
-.facts{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 /* Reading: larger type and more room between lines. */
 [data-look=reading] body{font-size:17px;line-height:1.55}

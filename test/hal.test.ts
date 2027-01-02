@@ -329,14 +329,14 @@ test("someone can be moved between lists, and off Losing touch", async () => {
   const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
   const original = await readFile(path, "utf8");
   assert.match((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
-  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-label="List: B. Change it"[^]*aria-pressed="true" aria-label="B list"/);
   const moved = await post("/person/henry-whitlock/list", { list: "flist" });
   assert.equal(moved.headers.location, "/person/henry-whitlock");
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
   assert.doesNotMatch((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
   assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
   await post("/person/henry-whitlock/list", { list: "" });
-  assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-label="List: none. Change it"/);
   assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
   assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
   await post("/person/henry-whitlock/list", { list: "blist" });

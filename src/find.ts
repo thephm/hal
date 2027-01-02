@@ -69,6 +69,8 @@ const hint = (box) => {
 // A tap anywhere else puts an empty box away again.
 addEventListener("click", (e) => {
   if (!e.target.isConnected) return;
+  const pick = document.querySelector(".pick[open]");
+  if (pick && !pick.contains(e.target)) pick.open = false;
   for (const plus of document.querySelectorAll(".plus[open]")) if (!plus.contains(e.target) && !plus.querySelector("input").value.trim()) plus.open = false;
 });
 addEventListener("input", (e) => {
@@ -81,6 +83,7 @@ addEventListener("submit", (e) => {
   e.stopImmediatePropagation();
   if (e.target.q.value.trim()) e.target.parentElement.querySelector(".people li:not([hidden]) a")?.click();
 });
+addEventListener("submit", (e) => { if (e.target.closest(".pick")) e.target.closest(".pick").open = false; }, true);
 addEventListener("pagehide", () => { panel?.close(); filters?.close(); });
 let from;
 addEventListener("touchstart", (e) => {

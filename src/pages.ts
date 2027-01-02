@@ -65,7 +65,7 @@ addEventListener("submit", async (e) => {
     document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
     // Ready for the next one.
     if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
-    (form.closest("dialog") ? null : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
+    (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
 }`;
@@ -243,14 +243,14 @@ ${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Los
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div></div>`);
 }
 
-/** The buttons that move someone between lists; tapping the one they're on takes them off it. */
-function listPanel(person: Person): Html {
+/** The list someone is on. A tap opens all of them, one under the other, to pick another. */
+function listPicker(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
-  return html`<section class="panel lists"><h2>List</h2>
-<div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
-<p class="s">${current?.meaning ?? "Not on a list yet."}</p>
-<details id="why"><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
-<p>Losing touch uses them too. It reminds you about A-listers after ${LIMITS.alist!} days and B-listers after ${LIMITS.blist!}, and not about the other lists.</p></div></details></section>`;
+  const row = (tag: string, letter: string, name: string, meaning: string) =>
+    html`<button class="${tag}" name="list" value="${tag}" aria-pressed="${tag === (current?.tag ?? "") ? "true" : "false"}" aria-label="${name}"><b>${letter}</b><span>${meaning}</span></button>`;
+  return html`<details class="tile pick" id="lists"><summary class="${current?.tag ?? ""}" aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "None"}</span></summary>
+<form class="swap" method="post" action="${personUrl(person.slug)}/list">${LISTS.map((list) => row(list.tag, list.letter, `${list.letter} list`, list.meaning))}${row("", "–", "No list", "Not on a list.")}
+<p class="s">Losing touch reminds you about the A list after ${LIMITS.alist!} days and the B list after ${LIMITS.blist!}.</p></form></details>`;
 }
 
 const NOTES_SHOWN = 5;
@@ -328,10 +328,9 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   return page(person.name, look, html`${topLine(person.name, look, from)}
 <header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
-<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
+<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>
 ${traitPanel("skills", person, notes)}
 ${traitPanel("interests", person, notes)}
-${listPanel(person)}
 ${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
 ${notesPanel(person)}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
