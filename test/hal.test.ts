@@ -450,7 +450,7 @@ test("a reminder can be put off, or someone moved down a list", async () => {
 });
 
 test("every page can change the look, and comes back to itself", async () => {
-  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up"]) {
+  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up", "/person/fiona-obrien/skills"]) {
     assert.match((await get(from)).body, /action="\/look"/, from);
     assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
   }
@@ -605,6 +605,15 @@ test("skills and interests: shared ones are links, and more can be added", async
   assert.match(sailing, /henry-whitlock/);
   for (const gone of ["/skills/sailing", "/skills/constructor", "/interests/%20"]) assert.equal((await get(gone)).status, 404, gone);
   assert.equal((await post("/look", { look: "dark", from: "/interests/sailing" })).headers.location, "/interests/sailing");
+
+  // The menu behind Add: everything in the notes, A to Z, and what she has already can't be picked.
+  assert.match(page, /href="\/person\/ingrid-solberg\/interests" data-lookup="add-interests"/);
+  const menu = (await get("/person/ingrid-solberg/interests")).body;
+  const choices = [...menu.matchAll(/<button name="name" value="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(choices.includes("chess") && choices.includes("hockey") && !choices.includes("sailing"));
+  assert.deepEqual(choices, choices.toSorted());
+  assert.match(menu, /<li data-name="sailing"><span>Sailing<span class="tag">Added/);
+  assert.equal((await get("/person/nobody/interests")).status, 404);
 
   for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/ingrid-solberg/skills", { name: " Optical Networks, C++, PHP" })).headers.location, "/person/ingrid-solberg");
   await post("/person/ingrid-solberg/interests", { name: "Chess" });
