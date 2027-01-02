@@ -1,7 +1,6 @@
 // Reads a folder of Markdown notes laid out the way hal_md does it:
 //   People/<slug>/<Name>.md              the person
 //   People/<slug>/YYYY-MM-DD[ - x].md    one conversation
-//   Follow-ups/*.md                      something to do for someone
 // Nothing here writes to the folder; write.ts does that.
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -43,11 +42,15 @@ export interface Person {
   lastContact?: string;
   /** Losing touch leaves them out before this day; empty when it never was put off. */
   snoozedUntil: string;
+  /** The next step, from `followup_title` and `followup_date`. */
+  followUp?: FollowUp;
+  /** The ones ticked off, which are notes such as "- [x] 2026-12-31: Book coffee". */
+  finished: FollowUp[];
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
-/** `id` is the file's name without .md; `done` is the day it was ticked off, or empty. */
-export interface FollowUp { id: string; title: string; person: string; due: string; done: string }
+/** `person` is their slug; `done` is the day it was ticked off, or empty. A finished one is a note, which doesn't say when it was due. */
+export interface FollowUp { title: string; person: string; due: string; done: string }
 export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
 
 const CONVERSATION = /^(\d{4}-\d{2}-\d{2})(?:\s-\s.*)?\.md$/;
@@ -134,10 +137,12 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
   const name = [one(fields.first_name), one(fields.last_name)].filter(Boolean).join(" ") || fileTitle;
   const keepInTouch = Number(one(fields.keep_in_touch));
   const lastContact = one(fields.last_contact);
+  const slug = one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-");
+  const followUp = followUpIn(fields, slug);
   return {
     path: fileName,
     picture: pictureIn(body),
-    slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
+    slug,
     name,
     first: one(fields.first_name) || name.split(" ")[0]!,
     tags,
@@ -158,17 +163,30 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     snoozedUntil: isDate(one(fields.snoozed_until)) ? one(fields.snoozed_until) : "",
     ...(keepInTouch > 0 && { keepInTouch }),
     ...(isDate(lastContact) && { lastContact }),
+    ...(followUp && { followUp }),
+    finished: finishedIn(body, slug),
   };
 }
 
-export function parseFollowUp(text: string, fileName: string): FollowUp | undefined {
-  const { fields, body } = parseNote(text);
-  const due = one(fields.due);
-  const person = many(fields.people)[0];
-  if (!person || !isDate(due)) return undefined;
-  const heading = /^# (.+)$/m.exec(body)?.[1];
-  const id = basename(fileName, ".md");
-  return { id, title: plain(heading ?? id) || id, person, due, done: one(fields.done) || (fields.done ? "done" : "") };
+/** What a next step without a title is called. */
+export const UNTITLED = "Follow up";
+
+/** The one next step for someone. Without a date there is nothing to show it on, so it waits until it has one. */
+function followUpIn(fields: Fields, person: string): FollowUp | undefined {
+  const due = one(fields.followup_date);
+  if (!isDate(due)) return undefined;
+  return { title: plain(one(fields.followup_title)) || UNTITLED, person, due, done: "" };
+}
+
+const finishedIn = (body: string, person: string): FollowUp[] => bullets(body, "notes").flatMap((line) => {
+  const { done, title } = finishedNote(line) ?? {};
+  return done && title ? { title: plain(title), person, due: done, done } : [];
+});
+
+/** Reads "[x] 2026-12-31: Book coffee". */
+export function finishedNote(line: string): { done: string; title: string } | undefined {
+  const [, done = "", title = ""] = /^\[x\] (\d{4}-\d{2}-\d{2}): (.+)$/i.exec(line) ?? [];
+  return isDate(done) ? { done, title } : undefined;
 }
 
 /** The opening words of a conversation, for the person's page. */
@@ -203,15 +221,21 @@ async function readText(path: string, skipped: string[], use: (text: string) => 
   }
 }
 
-export async function readFollowUps(folder: string, skipped: string[] = []): Promise<FollowUp[]> {
-  const path = join(folder, "Follow-ups");
-  const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md"));
-  const followUps: FollowUp[] = [];
-  await each(files, (file) => readText(join(path, file.name), skipped, (text) => {
-    const followUp = parseFollowUp(text, file.name);
-    if (followUp) followUps.push(followUp);
-  }));
-  return followUps.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+export const followUpKey = ({ person, title }: FollowUp): string => `${person} ${title}`;
+
+/** Everyone's next step and what was ticked off, soonest first. `wasDue` has the day for the ones ticked off since HAL started. */
+export const followUpsOf = (people: Iterable<Person>, wasDue: Map<string, string> = new Map()): FollowUp[] => [...people]
+  .flatMap((person) => [...(person.followUp ? [person.followUp] : []), ...person.finished.map((f) => ({ ...f, due: wasDue.get(followUpKey(f)) ?? f.due }))])
+  .sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+
+/** What the note says now, which may be newer than what HAL last read. */
+export async function rereadFollowUps(person: Person): Promise<void> {
+  const { fields, body } = parseNote(await readFile(person.path, "utf8"));
+  const followUp = followUpIn(fields, person.slug);
+  if (followUp) person.followUp = followUp;
+  else delete person.followUp;
+  person.finished = finishedIn(body, person.slug);
+  person.notes = bullets(body, "notes").map(plain).filter(Boolean);
 }
 
 export async function readNotes(folder: string, today: string): Promise<Notes> {
@@ -291,6 +315,6 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
     }
   }
 
-  notes.followUps = await readFollowUps(folder, notes.skipped);
+  notes.followUps = followUpsOf(notes.people.values());
   return notes;
 }

@@ -12,7 +12,7 @@ export const PARTS = {
   Today: { week: "Dates along the top", touch: "Losing touch", waiting: "Waiting on you", special: "On this day", later: "Coming up" },
   "A person's page": {
     facts: "Last talked, next step and list", skills: "Skills", interests: "Interests", notes: "Notes", talk: "Last time",
-    owed: "Follow-ups", links: "Connections", work: "Work", contact: "Contact",
+    owed: "Follow-up", links: "Connections", work: "Work", contact: "Contact",
   },
 } as const;
 type Parts = typeof PARTS;

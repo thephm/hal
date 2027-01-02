@@ -11,13 +11,13 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 | Setting | What it does | Default |
 |---|---|---|
-| `HAL_NOTES` | The folder that holds `People` and `Follow-ups` | made-up people |
+| `HAL_NOTES` | The folder that holds `People` | made-up people |
 | `HAL_HOST` | The address to listen on. `0.0.0.0` lets a phone on the same network open HAL | `127.0.0.1`, this computer only |
 | `PORT` | The port | `3000` |
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL writes files in the `Follow-ups` folder. In a person's note it changes only five things: the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, `last_contact` when you say you connected, an entry in `skills` or `interests` when you add or remove one, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
+HAL changes only six things, all in a person's note: their follow-up, the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, `last_contact` when you say you connected, an entry in `skills` or `interests` when you add or remove one, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 The button at the top of every page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
@@ -46,19 +46,20 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. Ending the line with `#retired` shows "Retired from" and the company on their card and page. Tagging the person `retired` instead shows "Retired" and their last company. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
-A follow-up is one file in `Follow-ups`. HAL writes one when you save a follow-up, and you can also write them by hand.
+A follow-up is the one next step for someone, kept in their note. HAL writes it when you save one, and you can also type it in Obsidian:
 
 ```
----
-tags: [follow-up]
-people: [fiona-obrien]
-due: 2026-12-31
----
-
-# Call about the pilot customer list
+followup_title: Call about the pilot customer list
+followup_date: 2026-12-31
 ```
 
-Ticking it off adds a `done` date, and it stays on the page, crossed out, until the day is over. Tapping the circle again takes the date away. Nothing is ever deleted.
+It needs the date to show up. Ticking it off empties both fields and adds a line at the top of `## Notes`, with the day it was done:
+
+```
+- [x] 2026-12-31: Call about the pilot customer list
+```
+
+It stays on the page, crossed out, until the day is over, and tapping the circle again puts it back. Saving a new follow-up over one that isn't ticked off replaces it, and HAL tells you which one first.
 
 ## Checking a change
 

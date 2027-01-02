@@ -68,11 +68,11 @@ const section = (heading: string, lines: string[]) =>
   lines.length ? `\n\n## ${heading}\n\n${lines.map((line) => `- ${line}`).join("\n")}` : "";
 
 export async function writeSampleNotes(folder: string, today: string): Promise<void> {
-  await mkdir(join(folder, "Follow-ups"), { recursive: true });
   await Promise.all(PEOPLE.map(async (p, i) => {
     const slug = slugOf(p.first, p.last);
     const own = join(folder, "People", slug);
     await mkdir(own, { recursive: true });
+    const [, step, due = 0] = FOLLOW_UPS.find(([person]) => person === slug) ?? [];
     const fields = {
       tags: ["person", ...p.tags], first_name: p.first, last_name: p.last, slug, title: p.title, skills: p.skills,
       ...(p.interests && { interests: p.interests }), ...(p.birthday && { birthday: p.birthday }),
@@ -80,6 +80,7 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
       ...(p.keepInTouch && { keep_in_touch: p.keepInTouch }),
       // 555-01xx numbers and example.com are reserved for fiction.
       mobile: `613-555-01${String(i + 10)}`, email: `${slug}@example.com`, city: p.city,
+      ...(step && { followup_title: step, followup_date: addDays(today, due) }),
     };
     const picture = await samplePicture(i);
     if (picture) {
@@ -95,6 +96,4 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
     const date = addDays(today, -p.talked);
     await writeFile(join(own, `${date}.md`), note({ tags: [p.service], people: [slug], date }, p.said));
   }));
-  await Promise.all(FOLLOW_UPS.map(([person, title, due]) =>
-    writeFile(join(folder, "Follow-ups", `${title}.md`), note({ tags: ["follow-up"], people: [person], due: addDays(today, due) }, `# ${title}`))));
 }

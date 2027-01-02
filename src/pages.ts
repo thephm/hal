@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
+import { finishedNote } from "./notes.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
 import { LAYER_SCRIPT } from "./layers.ts";
 import { LISTS } from "./lists.ts";
@@ -175,9 +176,9 @@ function dueClass(due: string, today: string): string {
 const dueTag = (followUp: FollowUp, today: string) =>
   html`<span class="tag ${dueClass(followUp.due, today)}">${dueText(followUp.due, today)}</span>`;
 
-const followUpUrl = (id: string, what: "done" | "undo") => `/follow-ups/${encodeURIComponent(id)}/${what}`;
-const tick = (followUp: FollowUp, from: string) =>
-  html`<form class="swap" method="post" action="${followUpUrl(followUp.id, followUp.done ? "undo" : "done")}"><input type="hidden" name="from" value="${from}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
+/** The circle that ticks it off. Once another one is waiting, a finished one can't come back, so its tick is no longer a button. */
+const tick = (followUp: FollowUp, notes: Notes, from: string) => followUp.done && notes.people.get(followUp.person)?.followUp ? html`<span class="check"><span>✓</span></span>`
+  : html`<form class="swap" method="post" action="${personUrl(followUp.person)}/follow-up/${followUp.done ? "undo" : "done"}"><input type="hidden" name="from" value="${from}"><input type="hidden" name="title" value="${followUp.title}"><button class="check" aria-label="${followUp.done ? "Not done after all" : "Mark done"}: ${followUp.title}"><span>${followUp.done && "✓"}</span></button></form>`;
 
 /** Finished ones stay in place, crossed out, until the day is over. */
 const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !f.done || f.done === today);
@@ -185,7 +186,7 @@ const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !
 function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
   const words = html`<span class="t">${followUp.title}</span><span class="between"><span class="s">${person?.name ?? followUp.person}</span>${dueTag(followUp, today)}</span>`;
-  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}</div></li>`;
+  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, notes, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}</div></li>`;
 }
 
 
@@ -294,8 +295,12 @@ const LONG_NOTE = 120;
 
 function notesPanel(person: Person): Html {
   // New notes go first, so counting from the last one keeps the same note open when one is added.
-  const note = (text: string, i: number) => text.length <= LONG_NOTE ? html`<li>${text}</li>`
-    : html`<li><details id="note-${person.notes.length - i}"><summary><span>${text}</span></summary></details></li>`;
+  const note = (line: string, i: number) => {
+    const was = finishedNote(line), text = was ? `✓ ${was.title}` : line;
+    const date = was && html`<span class="s">${format(was.done, { month: "long", day: "numeric", year: "numeric" })}</span>`;
+    return text.length <= LONG_NOTE ? html`<li>${text}${date}</li>`
+    : html`<li><details id="note-${person.notes.length - i}"><summary><span>${text}</span></summary>${date}</details></li>`;
+  };
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
   return html`<section class="panel notes"><h2>Notes</h2>
@@ -384,7 +389,7 @@ ${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="p
 ${shows("notes") && notesPanel(person)}
 ${shows("talk") && lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
-${shows("owed") && followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
+${shows("owed") && followUps.length > 0 && html`<section class="panel"><h2>Follow-up</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, notes, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${shows("links") && links.length > 0 && html`<section class="panel"><h2>Connections</h2><ul>${links.map((link) => {
     const inside = html`${face(link.name, link.slug ? notes.people.get(link.slug) : undefined)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
@@ -397,18 +402,23 @@ ${shows("contact") && known(contact).length > 0 && html`<section class="panel"><
 
 export interface Draft { title: string; when: string; date: string; problem?: string }
 
+/** Tells one next step from another, so that only the one you were shown gets replaced. */
+export const waitingKey = ({ due, title }: FollowUp): string => `${due} ${title}`;
+
 export function followUpPage(person: Person, today: string, view: View = PLAIN, draft?: Draft): string {
   const url = personUrl(person.slug);
   const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
+  const waiting = person.followUp;
   return page(`Follow up with ${person.name}`, view, html`${topLine("Follow up", view, `${url}/follow-up`, { pass: true, parent: person })}
 <h1>Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
+${waiting && html`<p role="${draft && !draft.problem ? "alert" : "note"}">This will replace “${waiting.title}” (${dueText(waiting.due, today)}).</p><input type="hidden" name="replaces" value="${waitingKey(waiting)}">`}
 <label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
-<div class="end"><a class="drop" href="${url}">Cancel</a><button class="save">Save follow-up</button></div>
+<div class="end"><a class="drop" href="${url}">Cancel</a><button class="save">${waiting ? "Replace" : "Save follow-up"}</button></div>
 </form>`, false);
 }
 
