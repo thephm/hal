@@ -540,6 +540,12 @@ test("the trail holds the pages you came through, each once", () => {
   assert.equal(behind(at(form, "/person/cy")).at(-1), "/person/ben");
   assert.deepEqual(behind(at(ben, "/person/ben")), behind(ben));
   assert.deepEqual(behind(at(ben, "/")), []);
+  // Anything picked from a side panel starts again at Home, so lists never pile up behind each other.
+  const today = at(undefined, "/");
+  const list = { ...at(today, "/list/blist"), trail: trailTo(today, "/list/blist", true) };
+  assert.deepEqual(trailTo(list, "/list/alist", true).map((stop) => stop.url), ["/"]);
+  assert.deepEqual(trailTo(at(list, "/person/ann"), "/list/blist", true).map((stop) => stop.url), ["/"]);
+  assert.deepEqual(trailTo(ben, "/list/alist", true), []);
 });
 
 test("adding a skill touches only that list, however it is written", () => {

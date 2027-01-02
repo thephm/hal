@@ -21,7 +21,11 @@ addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
   // The next page takes the panel's step, so Back from there comes straight to this page.
-  if (link.href !== location.href) { added = false; location.replace(link.href); }
+  if (link.href !== location.href) {
+    added = false;
+    try { if (link.closest(".side")) sessionStorage.jump = link.pathname + link.search; } catch {}
+    location.replace(link.href);
+  }
   shown().close();
 }, true);
 }`;
