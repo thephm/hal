@@ -1,29 +1,46 @@
-// The Back link names the page you came from, and goes there: the link itself can't know that, so a script fills it in.
-// With the script off, the link goes to Today (or, on a form, to the person).
+// The trail at the top of a page, such as Home > Monolith Telecom > Amara Diallo: the pages you came through, each a link.
+// A page can't know that by itself, so a script fills it in. With the script off there is only Home and the page itself.
 
 /** A page you passed through. `n` counts pages within the browser's own history. */
 export interface Stop { url: string; name: string; n: number }
 /** `pass` marks a page nobody goes back to, such as a form. */
 export interface Spot extends Stop { trail: Stop[]; pass: boolean }
 
-/** The pages behind you on arriving at `url` from `left`; `returning` when it was the Back link that led there. */
-export const trailTo = (left: Spot | undefined, url: string, returning = false): Stop[] => {
+/** The pages behind you on arriving at `url` from `left`. Coming to a page that is already in the trail goes back up to it. */
+export const trailTo = (left: Spot | undefined, url: string): Stop[] => {
   if (!left || /^\/(\?|$)/.test(url)) return [];
-  if (returning) return left.trail.slice(0, -1);
   const { trail, pass, ...stop } = left;
-  if (pass) return trail.at(-1)?.url === url ? trail.slice(0, -1) : trail;
-  return stop.url === url ? trail : [...trail, stop].slice(-50);
+  const route = pass ? trail : [...trail, stop];
+  const at = route.findIndex((seen) => seen.url === url);
+  return at < 0 ? route.slice(-50) : route.slice(0, at);
 };
 
-// Each page keeps its trail in the browser's history, so the phone's own Back button and this link always agree.
+/** Puts the trail between Home and the page itself, and scrolls to the end when it is too long to fit. */
+export const CRUMBS_SCRIPT = `const fillCrumbs = (trail) => {
+  const list = document.querySelector(".crumbs");
+  if (!list) return;
+  const steps = trail.filter((stop) => stop.url !== "/").map((stop) => {
+    const step = document.createElement("li"), link = document.createElement("a");
+    link.href = stop.url;
+    link.textContent = stop.name;
+    step.append(link);
+    return step;
+  });
+  list.replaceChildren(list.firstElementChild, ...steps, list.lastElementChild);
+  list.scrollLeft = list.scrollWidth;
+};`;
+
+// Each page keeps its trail in the browser's history, so the phone's own Back button and the trail always agree.
 // A page kept by the browser is loaded again if something has changed since, or after a minute.
 export const TRAIL_SCRIPT = `try {
 const trailTo = ${trailTo};
-const url = location.pathname + location.search, back = document.querySelector(".top .back");
+${CRUMBS_SCRIPT}
+const url = location.pathname + location.search;
 const keep = () => { history.replaceState(me, ""); sessionStorage.trail = JSON.stringify(me); };
 const old = () => Date.now() - me.at > 60000 || sessionStorage.changed > me.at;
 const again = () => { me.at = Date.now(); keep(); location.reload(); };
 let me = history.state;
+if (me) delete me.panel;
 if (me?.trail) {
   if (performance.getEntriesByType("navigation")[0]?.type === "back_forward" && old()) again();
   else keep();
@@ -31,17 +48,19 @@ if (me?.trail) {
   const left = document.referrer.startsWith(location.origin + "/") && sessionStorage.trail ? JSON.parse(sessionStorage.trail) : undefined;
   me = {
     url, name: document.querySelector("h1").textContent, pass: !!document.querySelector("[data-pass]"),
-    n: left ? left.n + 1 : 0, at: Date.now(), trail: trailTo(left, url, left?.returning),
+    // A link to the page you are on takes its place in the history, so counting pages would be wrong.
+    n: window.navigation?.currentEntry?.index ?? (left ? left.n + (left.url === url ? 0 : 1) : 0), at: Date.now(), trail: trailTo(left, url),
   };
   keep();
 }
-const last = me.trail.at(-1);
-if (back && last) { back.href = last.url; back.textContent = "Back to " + last.name; }
+fillCrumbs(me.trail);
 addEventListener("pageshow", (e) => { if (e.persisted) old() ? again() : keep(); });
 addEventListener("submit", (e) => { if (!e.target.matches(".search")) sessionStorage.changed = Date.now(); }, true);
 addEventListener("click", (e) => {
-  if (!last || !e.target.closest(".top .back") || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (history.length > me.n - last.n) { e.preventDefault(); history.go(last.n - me.n); }
-  else sessionStorage.trail = JSON.stringify({ ...me, returning: true });
+  const link = e.target.closest(".crumbs a");
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  // Going back in the browser's history returns to the same place on the page.
+  const stop = me.trail.find((stop) => stop.url === link.getAttribute("href"));
+  if (stop && history.length > me.n - stop.n) { e.preventDefault(); history.go(stop.n - me.n); }
 });
 } catch {}`;

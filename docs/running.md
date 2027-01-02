@@ -23,7 +23,7 @@ The button at the top of every page switches the look: light, dark, then reading
 
 To browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
 
-The link at the top of a page goes back to the page you came from, by name, and the phone's own Back button does the same.
+The trail at the top of a page starts at Today, the house, and shows the pages you came through. Tap any of them to go back there. The phone's Back button closes an open panel, or else goes back a page.
 
 To find someone, swipe left on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
 
@@ -38,6 +38,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **The dates** go five weeks ahead. Anything late counts under today.
 - **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
 - **Skills and interests** come from `skills` and `interests` on a person. One that somebody else living has too is a link to everyone with it. A new one is saved in lower case with hyphens, or the way another person already has it, and a comma adds several at once.
+- **Long notes** show three lines. Tap one to open or close it.
 - **Cities** come from `city` on a person. A city named under `## Positions` is a link too, when someone in your notes lives there. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
 - **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.

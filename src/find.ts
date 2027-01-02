@@ -54,7 +54,22 @@ addEventListener("click", (e) => {
   else if (e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); panel.close(); filters.showModal(); }
   else if (e.target.matches(".side") || e.target.closest(".side a, .side .close")) e.target.closest(".side").close();
 });
-addEventListener("input", (e) => { if (e.target.form?.matches(".search")) filter(e.target.form); });
+// What other people already have, offered while typing a skill or interest. The browser's own menu for this can't be styled.
+const hint = (box) => {
+  const typed = fold(box.value.split(",").at(-1)), plus = box.closest(".plus");
+  const names = typed ? [...plus.querySelectorAll("option")].map((option) => option.value) : [];
+  plus.querySelector(".hints").replaceChildren(...names.filter((name) => rank(fold(name), "", typed) === 0).slice(0, 6).map((name) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name[0].toUpperCase() + name.slice(1);
+    button.onclick = () => { box.value = [...box.value.split(",").slice(0, -1), name].join(","); box.form.requestSubmit(); };
+    return button;
+  }));
+};
+addEventListener("input", (e) => {
+  if (e.target.form?.matches(".search")) filter(e.target.form);
+  else if (e.target.closest(".plus")) hint(e.target);
+});
 addEventListener("submit", (e) => {
   if (!e.target.matches(".search")) return;
   e.preventDefault();
@@ -65,7 +80,7 @@ addEventListener("pagehide", () => { panel?.close(); filters?.close(); });
 let from;
 addEventListener("touchstart", (e) => {
   const { clientX: x, clientY: y } = e.touches[0];
-  from = e.touches.length === 1 && !e.target.closest(".week,.touch,.sheet,input") && !(visualViewport?.scale > 1.05) && { x, y, at: e.timeStamp };
+  from = e.touches.length === 1 && !e.target.closest(".week,.touch,.crumbs,.sheet,input") && !(visualViewport?.scale > 1.05) && { x, y, at: e.timeStamp };
 }, { passive: true });
 addEventListener("touchend", (e) => {
   if (!panel || !from) return;

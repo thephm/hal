@@ -62,7 +62,16 @@ dialog::backdrop{background:#0008}
 .filters>div{overflow-y:auto}
 .filters h2{flex:none;line-height:48px;padding:0}
 .filters .stack{padding-bottom:16px}
-.top .back{display:block;min-width:0;line-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.looks{flex:none}
+.top nav{flex:1 1 auto;min-width:0}
+/* One line: a long trail scrolls sideways and starts at its end. */
+.crumbs{display:flex;align-items:center;margin:0 0 0 -8px;padding:0;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs li{flex:none;display:flex;align-items:center;color:var(--soft)}
+.crumbs li+li::before{content:"";width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:-2px}
+.crumbs a{display:flex;align-items:center;min-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
+.crumbs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.crumbs [aria-current]::before{margin-right:8px}
 .finder .back{flex:none}
 .finder .search{margin-right:48px}
 .finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
@@ -96,7 +105,7 @@ dialog::backdrop{background:#0008}
 /* Drawn as a background, since a border would curl up at the round corners. */
 .late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
 .touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
+.top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
 .back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
 .who{display:flex;align-items:center;gap:16px}
@@ -152,7 +161,7 @@ summary::-webkit-details-marker{display:none}
 .letters button{width:100%;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
 .letters [aria-pressed=true]{background:var(--list);color:var(--on,var(--ground))}
 .alist{--list:light-dark(#08783a,#3df08f)}.blist{--list:light-dark(#1f7d4b,#36c97c)}.clist{--list:light-dark(#3a7a59,#33a56b)}.dlist{--list:light-dark(#56755f,#38805b);--on:#fff}.elist{--list:light-dark(#626c75,#93a3ab)}.flist{--list:light-dark(#c2331f,#ff6b5e)}
-.more summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
+.more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
 .traits{position:relative}
 .traits ul{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 2px}
 .traits li{max-width:100%;overflow-wrap:anywhere}
@@ -168,8 +177,16 @@ summary::-webkit-details-marker{display:none}
 .add{display:flex;gap:8px;padding:6px 0}
 .add input{flex:1 1 auto;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);font-size:16px}
 .add input::placeholder{color:var(--soft)}
-.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--raised);font-weight:600}
+.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:light-dark(#08783a,#36c97c);color:var(--ground);font-weight:600}
+.hints{display:flex;flex-wrap:wrap;gap:8px}
+.hints button{min-height:40px;max-width:100%;padding:4px 14px;border:1.5px dashed var(--edge);border-radius:20px;font-weight:500;text-align:left}
+.hints:not(:empty){padding:4px 0 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
 .notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.notes li summary{position:relative;display:block;padding-right:28px;cursor:pointer;list-style:none}
+.notes li summary span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.notes li [open] summary span{display:block}
+.notes li summary::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.notes li [open] summary::after{top:10px;transform:rotate(225deg)}
 .notes li+li{border-top:1px solid var(--line)}
 .tie{display:flex;gap:12px;align-items:center;min-height:56px}
 .tie .t,.tie .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

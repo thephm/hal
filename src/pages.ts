@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
+import { LAYER_SCRIPT } from "./layers.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
@@ -23,6 +24,8 @@ const SCRIPT = `{
 const $ = (s) => document.querySelector(s), rows = [".week", ".touch"];
 const places = () => rows.map((s) => $(s)?.scrollLeft);
 const putBack = (at) => rows.forEach((s, i) => { if ($(s) && at[i] != null) $(s).scrollLeft = at[i]; });
+// A long trail shows its end, also once the letters change size.
+const toEnd = () => { const list = $(".crumbs"); if (list) list.scrollLeft = list.scrollWidth; };
 const week = $(".week"), day = $(".week [aria-current]");
 if (week && day) {
   let at;
@@ -51,12 +54,14 @@ addEventListener("submit", async (e) => {
     if (form.matches(".look")) {
       // Only the button changes, so anything half typed stays.
       $(".looks").replaceWith(fresh.querySelector(".looks"));
+      toEnd();
       return $(".look button").focus({ preventScroll: true });
     }
     const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
-    fresh.querySelector(".top .back")?.replaceWith($(".top .back"));
+    fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
+    toEnd();
     document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
     // Ready for the next one.
     if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
@@ -67,6 +72,7 @@ addEventListener("submit", async (e) => {
 const SCRIPTS = `${SCRIPT}
 ${FIND_SCRIPT}
 ${SHEET_SCRIPT}
+${LAYER_SCRIPT}
 ${TRAIL_SCRIPT}`;
 /** Lets the browser run those scripts and no others. */
 export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPTS).digest("base64")}`;
@@ -181,9 +187,10 @@ const lookToggle = (look: Look, from: string): Html =>
   html`<span class="looks">${look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from)}</span>`;
 
 /** The first line of every page but Today: the way back, and the look button. */
-/** `pass` is for a page that Back should skip, such as a form. */
-const topLine = (back: string, words: string, look: Look, from: string, pass = false): Html =>
-  html`<div class="top" ${pass && html`data-pass`}><a class="back" href="${back}">${words}</a>${lookToggle(look, from)}</div>`;
+const HOME = html`<li><a href="/" aria-label="Today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg></a></li>`;
+/** The trail to this page, and the look button. `pass` is for a page that the trail should leave out, such as a form. */
+const topLine = (here: string, look: Look, from: string, { pass = false, parent }: { pass?: boolean; parent?: Person } = {}): Html =>
+  html`<div class="top" ${pass && html`data-pass`}><nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(look, from)}</div>`;
 
 /** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
 function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
@@ -196,7 +203,7 @@ ${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.lett
 }
 
 export function ignorePage(who: Drifting, notes: Notes, look: Look = "auto"): string {
-  return page(`Remind me about ${who.person.name}`, look, html`${topLine("/", "Back to Today", look, `${personUrl(who.person.slug)}/ignore`, true)}${ignoreForm(who, notes)}`, false);
+  return page(`Remind me about ${who.person.name}`, look, html`${topLine(who.person.name, look, `${personUrl(who.person.slug)}/ignore`, { pass: true })}${ignoreForm(who, notes)}`, false);
 }
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
@@ -248,14 +255,19 @@ function listPanel(person: Person): Html {
 
 const NOTES_SHOWN = 5;
 
+/** About three lines on a phone. Anything longer is cut there, and opens in place with a tap. */
+const LONG_NOTE = 120;
+
 function notesPanel(person: Person): Html {
-  const note = (text: string) => html`<li>${text}</li>`;
+  // New notes go first, so counting from the last one keeps the same note open when one is added.
+  const note = (text: string, i: number) => text.length <= LONG_NOTE ? html`<li>${text}</li>`
+    : html`<li><details id="note-${person.notes.length - i}"><summary><span>${text}</span></summary></details></li>`;
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
   return html`<section class="panel notes"><h2>Notes</h2>
 <form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
-${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
+${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map((text, i) => note(text, i + NOTES_SHOWN))}</ul></details>`}</section>`;
 }
 
 const TRAITS_SHOWN = 8;
@@ -273,8 +285,8 @@ function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
   // One or two left over aren't worth a tap.
   const long = names.length > TRAITS_SHOWN + 2;
   return html`<section class="panel traits"><h2>${title}</h2>
-<details class="plus" id="add-${trait}"><summary aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}" placeholder="Add ${trait === "skills" ? "a" : "an"} ${one}" list="all-${trait}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
-<datalist id="all-${trait}">${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details>
+<details class="plus" id="add-${trait}"><summary aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}" placeholder="Add ${trait === "skills" ? "a" : "an"} ${one}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
+<div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details>
 ${names.length > 0 && html`<ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}</ul>`}
 ${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
 }
@@ -312,7 +324,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
-  return page(person.name, look, html`${topLine("/", "Back to Today", look, from)}
+  return page(person.name, look, html`${topLine(person.name, look, from)}
 <header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i) => [i > 0 && ", ", part!])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
@@ -340,7 +352,7 @@ export function followUpPage(person: Person, today: string, look: Look = "auto",
   const url = personUrl(person.slug);
   const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
-  return page(`Follow up with ${person.name}`, look, html`${topLine(url, `Back to ${person.name}`, look, `${url}/follow-up`, true)}
+  return page(`Follow up with ${person.name}`, look, html`${topLine("Follow up", look, `${url}/follow-up`, { pass: true, parent: person })}
 <h1>Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
@@ -380,7 +392,7 @@ export function companyPage(slug: string, notes: Notes, look: Look = "auto"): st
     (shown.current && !hasDied(person) ? now : before).push(personRow(person, [shown.title, shown.when]));
   }
   if (!company) return undefined;
-  return page(company.name, look, html`${topLine("/", "Back to Today", look, companyUrl(company))}
+  return page(company.name, look, html`${topLine(company.name, look, companyUrl(company))}
 <h1>${company.name}</h1>
 <div class="columns">${peoplePanel("People", now, "Nobody you know is there now.")}${peoplePanel("Alumni", before, "Nobody you know has left.")}</div>`);
 }
@@ -391,7 +403,7 @@ export function cityPage(slug: string, notes: Notes, look: Look = "auto"): strin
   const city = named[0]?.city;
   if (!city) return undefined;
   const people = named.filter((person) => !hasDied(person)).map((person) => personRow(person, [person.title, employer(person)?.name]));
-  return page(city, look, html`${topLine("/", "Back to Today", look, cityUrl(city))}
+  return page(city, look, html`${topLine(city, look, cityUrl(city))}
 <h1>${city}</h1>
 ${peoplePanel("People", people, "Nobody you know is there now.")}`);
 }
@@ -402,7 +414,7 @@ export function traitPage(trait: Trait, name: string, notes: Notes, look: Look =
   const people = key ? everyone(notes).filter((person) => !hasDied(person) && person[trait].some((has) => traitKey(has) === key)) : [];
   if (!people.length) return undefined;
   const title = traitWords(people[0]![trait].find((has) => traitKey(has) === key)!);
-  return page(title, look, html`${topLine("/", "Back to Today", look, traitUrl(trait, name))}
+  return page(title, look, html`${topLine(title, look, traitUrl(trait, name))}
 <div><h1>${title}</h1><p class="s">${TRAITS[trait].title}</p></div>
 ${peoplePanel("People", people.map((person) => personRow(person, [person.title, employer(person)?.name])), "")}`);
 }
@@ -414,7 +426,7 @@ export function listPage(tag: string, notes: Notes, look: Look = "auto"): string
   if (!title) return undefined;
   const people = everyone(notes).filter((person) => person.tags.includes(tag) && !hasDied(person))
     .map((person) => personRow(person, [person.title, employer(person)?.name]));
-  return page(title, look, html`${topLine("/", "Back to Today", look, `/list/${tag}`)}
+  return page(title, look, html`${topLine(title, look, `/list/${tag}`)}
 <div><h1>${title}</h1>${list && html`<p class="s">${list.meaning}</p>`}</div>
 ${peoplePanel("People", people, "Nobody yet.")}`);
 }
@@ -430,13 +442,13 @@ export function datesPage(kind: string, notes: Notes, today: string, look: Look 
     const detail = occasionText(occasion).split(", ")[1] ?? "";
     return html`<li><a class="row" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${detail && detail[0]!.toUpperCase() + detail.slice(1)}</span></span><span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
   }));
-  return page(title, look, html`${topLine("/", "Back to Today", look, `/dates/${kind}`)}
+  return page(title, look, html`${topLine(title, look, `/dates/${kind}`)}
 <h1>${title}</h1>
 <section class="panel">${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}</section>`);
 }
 
 export const browsePage = (look: Look = "auto"): string =>
-  page("Lists and dates", look, html`${topLine("/", "Back to Today", look, "/browse")}<h1>Lists and dates</h1>${BROWSE}`, false);
+  page("Lists and dates", look, html`${topLine("Lists and dates", look, "/browse")}<h1>Lists and dates</h1>${BROWSE}`, false);
 
 /** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
 export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {
@@ -445,11 +457,11 @@ export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): strin
     const name = fold([...new Set([person.name, ...person.aliases])].join(" ")), more = fold(about);
     return { person, about, name, more, match: rank(name, more, fold(typed)) };
   }).sort((a, b) => a.match - b.match);
-  return page("People", look, html`${topLine("/", "Back to Today", look, "/people")}
+  return page("People", look, html`${topLine("People", look, "/people")}
 <h1>People</h1>
 ${searchBox(typed)}
 <ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
 }
 
 export const notFoundPage = (look: Look = "auto"): string =>
-  page("Not found", look, html`${topLine("/", "Back to Today", look, "/", true)}<h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);
+  page("Not found", look, html`${topLine("Not found", look, "/", { pass: true })}<h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);

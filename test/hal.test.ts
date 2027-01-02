@@ -524,18 +524,16 @@ test("saying you connected sets last_contact and ends the reminder", async () =>
   await writeFile(path, original);
 });
 
-test("the Back link leads to the page you came from", () => {
-  const at = (left: Spot | undefined, url: string, pass = false, returning = false): Spot =>
-    ({ url, name: url, n: left ? left.n + 1 : 0, pass, trail: trailTo(left, url, returning) });
+test("the trail holds the pages you came through, each once", () => {
+  const at = (left: Spot | undefined, url: string, pass = false): Spot =>
+    ({ url, name: url, n: left ? left.n + 1 : 0, pass, trail: trailTo(left, url) });
   const behind = (spot: Spot) => spot.trail.map((stop) => stop.url);
-  const today = at(undefined, "/?day=3");
-  const ann = at(today, "/person/ann");
+  const ann = at(at(undefined, "/?day=3"), "/person/ann");
   const city = at(ann, "/city/ottawa");
   const ben = at(city, "/person/ben");
   assert.deepEqual(behind(ben), ["/?day=3", "/person/ann", "/city/ottawa"]);
-  assert.deepEqual(behind(at(ben, "/city/ottawa")), ["/?day=3", "/person/ann", "/city/ottawa", "/person/ben"]);
-  assert.deepEqual(behind(at(ben, "/city/ottawa", false, true)), ["/?day=3", "/person/ann"]);
-  // A form is never somewhere to go back to, and saving it doesn't lead back to the same person.
+  assert.deepEqual(behind(at(ben, "/city/ottawa")), ["/?day=3", "/person/ann"]);
+  // A form is never in the trail, and saving it leaves the person's own trail as it was.
   const form = at(ben, "/person/ben/follow-up", true);
   assert.equal(behind(form).at(-1), "/person/ben");
   assert.deepEqual(behind(at(at(form, "/person/ben/follow-up", true), "/person/ben")), behind(ben));
@@ -594,4 +592,9 @@ test("skills and interests: shared ones are links, and more can be added", async
   assert.equal((await get("/skills/c")).status, 404);
   assert.equal((await post("/person/ingrid-solberg/skills", { name: "x".repeat(61) })).status, 413);
   await writeFile(path, original);
+});
+
+test("a long note opens in place", async () => {
+  const page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /<li><details id="note-2"><summary><span>Worked with her[^<]*eleven\.<\/span><\/summary><\/details><\/li><li>Prefers a call/);
 });
