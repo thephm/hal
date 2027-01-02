@@ -1,11 +1,12 @@
 // The only code that writes to the notes folder: the files in Follow-ups, and in a
-// person's note the list tag and new lines under "## Notes".
+// person's note the list tag, `snoozed_until`, `last_contact`, new `skills` and `interests`, and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { isList } from "./lists.ts";
-import { bullets, parseNote } from "./notes.ts";
+import { bullets, many, parseNote } from "./notes.ts";
+import type { Trait } from "./traits.ts";
 
 export const MAX_TITLE = 200;
 export const MAX_NOTE = 1000;
@@ -32,13 +33,16 @@ export async function addFollowUp(folder: string, person: string, title: string,
   }
 }
 
-/** Sets or clears the `done` line and leaves every other character of the note alone. */
-export function withDone(text: string, done: string | undefined): string {
+/** Sets or clears one line, such as `done: 2026-12-31`, and leaves every other character of the note alone. */
+export function withDate(text: string, field: "done" | "snoozed_until" | "last_contact", date: string | undefined): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n)(---[ \t]*(?:\r?\n|$))/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
   const [all, open, fields, newline, close] = match as unknown as [string, string, string, string, string];
-  const lines = fields.split(/\r?\n/).filter((line) => !/^done[ \t]*:/.test(line));
-  if (done) lines.push(`done: ${done}`);
+  const named = new RegExp(`^${field}[ \\t]*:`);
+  const before = fields.split(/\r?\n/);
+  const at = before.findIndex((line) => named.test(line));
+  const lines = before.filter((line) => !named.test(line));
+  if (date) lines.splice(at < 0 ? lines.length : at, 0, `${field}: ${date}`);
   return open + lines.join(newline) + newline + close + text.slice(all.length);
 }
 
@@ -56,7 +60,12 @@ async function replaceNote(path: string, change: (text: string) => string): Prom
 }
 
 export function setDone(folder: string, id: string, done: string | undefined): Promise<void> {
-  return replaceNote(join(folder, "Follow-ups", `${id}.md`), (text) => withDone(text, done));
+  return replaceNote(join(folder, "Follow-ups", `${id}.md`), (text) => withDate(text, "done", done));
+}
+
+/** Keeps someone off Losing touch until a day, or puts them back. */
+export function setSnooze(path: string, until: string | undefined): Promise<void> {
+  return replaceNote(path, (text) => withDate(text, "snoozed_until", until));
 }
 
 const listOf = (tag: unknown) => String(tag).trim().replace(/^#/, "").toLowerCase();
@@ -116,6 +125,53 @@ export function withList(text: string, list: string | undefined): string {
 
 export function setList(path: string, list: string | undefined): Promise<void> {
   return replaceNote(path, (text) => withList(text, list));
+}
+
+/** Adds to the end of a list such as `skills`, however it is written, and leaves the rest of the note alone. */
+export function withItem(text: string, field: Trait, item: string): string {
+  const match = /^(\uFEFF?---\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) throw new Error("The note has no frontmatter");
+  const fields = match[2]!;
+  const options = { logLevel: "silent" } as const;
+  const before = parseDocument(fields, options);
+  const list = before.get(field, true);
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  const quoted = stringify(item).trimEnd();
+  const put = (from: number, to: number, words: string) => fields.slice(0, from) + words + fields.slice(to);
+  const lineEnd = (at: number) => { const end = fields.indexOf(newline, at); return end < 0 ? fields.length : end; };
+  const at = (node: unknown) => (node as { range: [number, number, number] }).range;
+  const name = new RegExp(`^${field}[ \\t]*:`, "m").exec(fields);
+  let after: string;
+  if (!name) after = `${fields}${newline}${field}:${newline}  - ${quoted}`;
+  else if (isSeq(list) && list.flow) {
+    const last = list.items.at(-1);
+    const end = last ? at(last)[1] : at(list)[0] + 1;
+    after = put(end, end, `${last ? ", " : ""}${quoted}`);
+  } else if (isSeq(list)) {
+    const [start, end] = at(list.items.at(-1));
+    const dash = fields.lastIndexOf("-", start - 1);
+    const lead = fields.slice(fields.lastIndexOf("\n", dash) + 1, dash);
+    // The template leaves an empty "- "; fill it in.
+    if (end === start) after = put(dash + 1, lineEnd(dash), ` ${quoted}`);
+    else after = put(lineEnd(end), lineEnd(end), `${newline}${lead}- ${quoted}`);
+  } else if (isScalar(list) && typeof list.value === "string" && list.value.trim()) after = put(at(list)[0], at(list)[1], `${list.value}, ${item}`);
+  else after = put(lineEnd(name.index), lineEnd(name.index), `${newline}  - ${quoted}`);
+
+  // Read it back: the new one must be the only thing that changed.
+  const was = before.toJS() as Record<string, unknown>;
+  const now = parseDocument(after, options).toJS() as Record<string, unknown>;
+  const same = JSON.stringify({ ...was, [field]: [...many(was[field]), item] }) === JSON.stringify({ ...now, [field]: many(now[field]) });
+  if (!same) throw new Error(`Could not add to ${field} safely`);
+  return text.slice(0, match[1]!.length) + after + text.slice(match[1]!.length + fields.length);
+}
+
+export function addItems(path: string, field: Trait, items: string[]): Promise<void> {
+  return replaceNote(path, (text) => items.reduce((note, item) => withItem(note, field, item), text));
+}
+
+/** Records that you were in touch, which also ends any wait for a reminder. */
+export function setTalked(path: string, date: string): Promise<void> {
+  return replaceNote(path, (text) => withDate(withDate(text, "last_contact", date), "snoozed_until", undefined));
 }
 
 /** Adds a bullet at the top of "## Notes", or starts that section at the end of the file. */

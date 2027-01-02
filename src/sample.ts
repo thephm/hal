@@ -2,6 +2,7 @@
 // as it would read anyone's. Dates are relative to today, so the sample never goes stale.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import sharp from "sharp";
 import { stringify } from "yaml";
 import { addDays } from "./dates.ts";
 
@@ -18,10 +19,10 @@ interface Sample {
 
 const PEOPLE: Sample[] = [
   { first: "Marguerite", last: "Chen", title: "Director, Programs", city: "Ottawa", dept: "Executive", since: 2007, tags: ["blist", "my-manager"], skills: ["portfolio-management"], talked: 6, service: "call", said: "Went over the spring plan. Marguerite wants one page on each program before the board meets.", notes: ["Reads email before 7 in the morning and rarely after."], people: ["[[Fiona O'Brien]] #direct-report #strong", "[[Henry Whitlock]] #coworker #strong", "[[Priya Raman]] #direct-report #medium"] },
-  { first: "Desmond", last: "Okafor", title: "Project Manager", city: "Toronto", dept: "Project Office", since: 2008, tags: ["blist", "colleague"], skills: ["scheduling"], interests: ["cycling"], yearly: ["anniversary", 1, 12], talked: 12, service: "chat", said: "The Elm Street permit is still with the city. Desmond will call them again on Friday.", people: ["[[Priya Raman]] #coworker #strong", "[[Marguerite Chen]] #manager #medium", "[[Amara Diallo]] #direct-report #medium"] },
+  { first: "Desmond", last: "Okafor", title: "Project Manager", city: "Toronto", dept: "Project Office", since: 2008, tags: ["blist", "colleague"], skills: ["scheduling", "facilitation"], interests: ["cycling", "hockey"], yearly: ["anniversary", 1, 12], keepInTouch: 30, talked: 12, service: "chat", said: "The Elm Street permit is still with the city. Desmond will call them again on Friday.", people: ["[[Priya Raman]] #coworker #strong", "[[Marguerite Chen]] #manager #medium", "[[Amara Diallo]] #direct-report #medium"] },
   { first: "Priya", last: "Raman", title: "Project Manager", city: "Ottawa", dept: "Project Office", since: 2009, tags: ["friend"], skills: ["facilitation"], birthday: "05-14", talked: 20, service: "call", said: "Priya is thinking about a course in Montréal this spring and asked who else has taken it.", past: "Consultant, [[Clavius Consulting]], [[Ottawa]], 2001 to 2005", people: ["[[Desmond Okafor]] #coworker #strong", "[[Amara Diallo]] #coworker #medium"] },
-  { first: "Luc", last: "Tremblay", title: "Network Engineer", city: "Montréal", dept: "Engineering", since: 2010, tags: ["friend"], skills: ["optical-networks"], interests: ["hockey", "cross-country skiing"], yearly: ["birthday", 5], keepInTouch: 30, talked: 78, service: "chat", said: "Luc signed up for the long race again and wants company on the training weekends.", notes: ["Training for a ski marathon every winter. Ask how it's going."], people: ["[[Tomás Reyes]] #friend #very-strong", "[[Ingrid Solberg]] #direct-report #medium", "[[Walter Kowalski]] #neighbour #medium"] },
-  { first: "Ingrid", last: "Solberg", title: "Software Developer", city: "Halifax", dept: "Engineering", since: 2011, tags: ["friend"], skills: ["typescript", "php"], interests: ["sailing"], talked: 96, service: "call", said: "Ingrid was between two houses near the harbour and hoped to hear back within the week.", event: [96, "House hunting near the harbour"], people: ["[[Sofia Marchetti]] #friend #very-strong", "[[Luc Tremblay]] #manager #medium"] },
+  { first: "Luc", last: "Tremblay", title: "Network Engineer", city: "Montréal", dept: "Engineering", since: 2010, tags: ["friend"], skills: ["optical-networks"], interests: ["hockey", "cross-country skiing"], yearly: ["birthday", 5], talked: 78, service: "chat", said: "Luc signed up for the long race again and wants company on the training weekends.", notes: ["Training for a ski marathon every winter. Ask how it's going."], people: ["[[Tomás Reyes]] #friend #very-strong", "[[Ingrid Solberg]] #direct-report #medium", "[[Walter Kowalski]] #neighbour #medium"] },
+  { first: "Ingrid", last: "Solberg", title: "Software Developer", city: "Halifax", dept: "Engineering", since: 2011, tags: ["friend"], skills: ["typescript", "php", "python", "sql", "css", "accessibility", "code-review", "git", "docker", "test-automation", "technical-writing", "mentoring", "facilitation"], interests: ["sailing"], notes: ["Worked with her on the billing move. She likes to see the whole plan before the first meeting, asks the questions nobody else does, and writes everything down. Her sister runs a bakery in Lunenburg, and she spends most of August there helping out. Good person to ask about hiring, since she built the Halifax team from two people to eleven.", "Prefers a call in the morning."], talked: 96, service: "call", said: "Ingrid was between two houses near the harbour and hoped to hear back within the week.", event: [96, "House hunting near the harbour"], people: ["[[Sofia Marchetti]] #friend #very-strong", "[[Luc Tremblay]] #manager #medium"] },
   { first: "Tomás", last: "Reyes", title: "Test Lead", city: "Calgary", dept: "Engineering", since: 2012, tags: ["clist", "colleague"], skills: ["test-automation"], talked: 150, service: "email", said: "Sent over the checklist we used last year.", past: "Consultant, [[Clavius Consulting]], [[Calgary]], 2001 to 2005", people: ["[[Luc Tremblay]] #friend #very-strong"] },
   { first: "Fiona", last: "O'Brien", title: "Product Manager", city: "Toronto", dept: "Marketing", since: 2013, tags: ["alist", "colleague"], skills: ["pricing", "customer-research"], interests: ["jazz"], birthday: "1981-10-02", talked: 9, service: "call", said: "Fiona has twelve customers who might join the pilot and wants help cutting the list to five. Her daughter starts university in the fall.", notes: ["Prefers a phone call to a long email thread.", "Her daughter Maeve is choosing a university."], event: [40, "Moved to a new place in the east end"], people: ["[[Sofia Marchetti]] #direct-report #strong", "[[Marguerite Chen]] #manager #strong", "[[Henry Whitlock]] #coworker #weak"] },
   { first: "Walter", last: "Kowalski", title: "Operations Lead", city: "Winnipeg", dept: "Operations", since: 2014, tags: ["blist"], skills: ["incident-response"], interests: ["woodworking"], talked: 24, service: "chat", said: "The backup power units didn't arrive. Walter has a quote from a second supplier and wants a second opinion.", people: ["[[Luc Tremblay]] #neighbour #medium", "[[Marguerite Chen]] #manager #medium"] },
@@ -50,6 +51,16 @@ function yearlyDate([, inDays, years]: Yearly, today: string): string {
   return years === undefined ? date.slice(5) : `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
 }
 
+/** Someone standing against the sky, for the made-up people. About one in three has no picture, as in real notes. */
+export async function samplePicture(n: number): Promise<Buffer | undefined> {
+  if (n % 3 === 2) return undefined;
+  const hue = (n * 67) % 360, x = 300 + ((n * 37) % 60) - 30, wide = 92 + ((n * 13) % 16);
+  const sky = (lightness: number, turn: number) => `hsl(${(hue + turn) % 360} 52% ${lightness}%)`;
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="750"><defs><linearGradient id="a" x2="0" y2="1"><stop offset="0" stop-color="${sky(38, 0)}"/><stop offset=".7" stop-color="${sky(80, 50)}"/></linearGradient><filter id="b"><feGaussianBlur stdDeviation="2.5"/></filter><filter id="c"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<rect width="600" height="750" fill="url(#a)"/><circle cx="${(n * 131) % 500 + 50}" cy="400" r="70" fill="#fff6dc" opacity=".75" filter="url(#c)"/><path d="M0 560q150-90 300-30t300-50v270H0z" fill="${sky(34, 20)}" filter="url(#c)"/>
+<g fill="${sky(13, 10)}" filter="url(#b)"><ellipse cx="${x}" cy="320" rx="${wide}" ry="${wide + 26}"/><path d="M${x - 42} 400h84v70q160 20 190 280H${x - 232}q30-260 190-280z"/></g></svg>`)).jpeg({ quality: 82 }).toBuffer();
+}
+
 const slugOf = (first: string, last: string) =>
   `${first}-${last}`.normalize("NFD").replace(/[^a-zA-Z-]/g, "").toLowerCase();
 const note = (fields: object, body: string) => `---\n${stringify(fields)}---\n\n${body}\n`;
@@ -70,10 +81,15 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
       // 555-01xx numbers and example.com are reserved for fiction.
       mobile: `613-555-01${String(i + 10)}`, email: `${slug}@example.com`, city: p.city,
     };
-    const body = `# ${p.first} ${p.last}`
+    const picture = await samplePicture(i);
+    if (picture) {
+      await mkdir(join(own, "media"));
+      await writeFile(join(own, "media", `${slug}.jpg`), picture);
+    }
+    const body = `# ${p.first} ${p.last}${picture ? `\n\n![[media/${slug}.jpg]]` : ""}`
       + section("Life Events", p.event ? [`${addDays(today, -p.event[0])}: ${p.event[1]}`] : [])
       + section("People", p.people)
-      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom, ${p.dept}]], ${p.since} to now #current`, ...(p.past ? [p.past] : [])])
+      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom]], ${p.dept}, ${p.yearly?.[0] === "deathday" ? `${p.since} to 2024` : `${p.since} to now #current`}`, ...(p.past ? [p.past] : [])])
       + section("Notes", p.notes ?? []);
     await writeFile(join(own, `${p.first} ${p.last}.md`), note(fields, body));
     const date = addDays(today, -p.talked);

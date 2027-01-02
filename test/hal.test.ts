@@ -6,14 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDone, withList, withNote } from "../src/write.ts";
+import { fileNameFor, withDate, withItem, withList, withNote } from "../src/write.ts";
+import { fold, rank } from "../src/find.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
 import { createApp } from "../src/server.ts";
-import { losingTouch } from "../src/touch.ts";
+import { pictureIn } from "../src/pictures.ts";
+import { demotion, losingTouch } from "../src/touch.ts";
+import { type Spot, trailTo } from "../src/trail.ts";
 
 const TODAY = "2026-12-31";
 let folder: string;
@@ -98,7 +101,7 @@ slug: bikini-bottom\r
   assert.equal(person.name, "Bikini Bottom");
   assert.deepEqual(person.aliases, ["Bikini Bottom"]);
   assert.deepEqual(person.links, [{ name: "Patrick Star", role: "Met at work", closeness: 100 }]);
-  assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993" }]);
+  assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993", current: false, company: { name: "Krab, Inc.", slug: "krab-inc" } }]);
 });
 
 test("ignores notes that aren't people and follow-ups without a date", () => {
@@ -139,7 +142,7 @@ test("Today shows follow-ups and people, and can show one day", async () => {
   const all = await get("/");
   assert.equal(all.status, 200);
   assert.match(all.body, /Losing touch/);
-  assert.match(all.body, /class="tag (late|soon)">\d+ (days|weeks|months)</);
+  assert.match(all.body, /Last talked \d+ (days|weeks|months) ago</);
   assert.match(all.body, /3 days late/);
   assert.match(all.body, /Coming up/);
   const monday = await get("/?day=4");
@@ -216,7 +219,7 @@ test("note contents are never treated as HTML", async () => {
   for (const path of ["/", "/person/mallory"]) {
     const { body } = await get(path);
     assert.equal(body.split("<script").length, 2, "only HAL's own script");
-    assert.doesNotMatch(body, /<img|<b>@|href="javascript:/);
+    assert.doesNotMatch(body, /<img src=x|<b>@|href="javascript:/);
   }
 });
 
@@ -234,10 +237,10 @@ test("file names are safe, and ticking off changes only the done line", () => {
   assert.equal(fileNameFor(TODAY, "../a\\b: what? [[x]] #y..."), `${TODAY} .. a b what x y`);
   assert.equal(fileNameFor(TODAY, "???"), TODAY);
   const note = "---\r\ntags: [follow-up] # mine\r\ndone:\r\ndue: 2026-12-31\r\n---\r\n\r\n# Call\r\ndone: not this\r\n";
-  const done = withDone(note, TODAY);
-  assert.equal(done, note.replace("done:\r\n", "").replace("2026-12-31\r\n---", "2026-12-31\r\ndone: 2026-12-31\r\n---"));
-  assert.equal(withDone(done, undefined), note.replace("done:\r\n", ""));
-  assert.throws(() => withDone("no frontmatter", TODAY));
+  const done = withDate(note, "done", TODAY);
+  assert.equal(done, note.replace("done:\r\n", "done: 2026-12-31\r\n"));
+  assert.equal(withDate(done, "done", undefined), note.replace("done:\r\n", ""));
+  assert.throws(() => withDate("no frontmatter", "done", TODAY));
 });
 
 test("a follow-up can be added, ticked off and brought back", async () => {
@@ -296,7 +299,7 @@ test("Losing touch lists everyone up to a limit, and says how many there are", (
   const people = new Map(Array.from({ length: 40 }, (_, i) =>
     [`p${i}`, parsePerson(`---\ntags: [person, friend]\nslug: p${i}\nlast_contact: 2026-01-01\n---\n`, `p${i}.md`)!]));
   const body = todayPage({ people, followUps: [], skipped: [] }, TODAY);
-  assert.equal(body.match(/class="tile"/g)?.length, 30);
+  assert.equal(body.match(/class="tile /g)?.length, 30);
   assert.match(body, /30 of 40/);
 });
 
@@ -325,19 +328,19 @@ test("changing a list touches only that tag", () => {
 test("someone can be moved between lists, and off Losing touch", async () => {
   const path = join(folder, "People", "henry-whitlock", "Henry Whitlock.md");
   const original = await readFile(path, "utf8");
-  assert.match((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
-  assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="B list"/);
+  assert.match((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-label="List: B. Change it"[^]*aria-pressed="true" aria-label="B list"/);
   const moved = await post("/person/henry-whitlock/list", { list: "flist" });
   assert.equal(moved.headers.location, "/person/henry-whitlock");
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
-  assert.doesNotMatch((await get("/")).body, /Henry Whitlock<\/span><span class="tag/);
+  assert.doesNotMatch((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
   assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
   await post("/person/henry-whitlock/list", { list: "" });
-  assert.match((await get("/person/henry-whitlock")).body, /Not on a list yet/);
+  assert.match((await get("/person/henry-whitlock")).body, /aria-label="List: none. Change it"/);
   assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
   assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
   await post("/person/henry-whitlock/list", { list: "blist" });
-  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md")), []);
+  assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md") && name !== "media"), []);
 });
 
 test("a new note goes at the top of Notes and leaves the rest alone", () => {
@@ -367,4 +370,237 @@ test("a note can be added from a person's page", async () => {
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
   assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
+});
+
+test("finding someone: accents and punctuation don't matter, and names come before jobs", async () => {
+  assert.equal(fold("Hélène O'Brien-Roy"), "helene obrien roy");
+  assert.deepEqual(["", "hel", "roy hel", "elene", "ott", "roy ott", "zed"].map((typed) => rank("helene obrien roy", "engineer ottawa", typed)), [0, 0, 0, 2, 1, 1, 2]);
+  const shown = (body: string) => [...body.matchAll(/<li data-name="[^"]*" data-more="[^"]*" ><a class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const all = await get("/people");
+  assert.equal(all.status, 200);
+  assert.equal(shown(all.body).length, 19);
+  assert.doesNotMatch(all.body, /<script>alert/);
+  assert.deepEqual(shown((await get("/people?q=OBRIEN%20fi")).body), ["fiona-obrien"]);
+  const none = await get("/people?q=zzz");
+  assert.equal(shown(none.body).length, 0);
+  assert.match(none.body, /<p class="empty" >Nobody matches/);
+  assert.match((await get("/")).body, /<a class="find" href="\/people"/);
+  assert.doesNotMatch((await get("/person/fiona-obrien/follow-up")).body, /<dialog/);
+});
+
+test("a picture is the first image under the heading, and nothing outside the notes can be one", () => {
+  assert.equal(pictureIn("# Jane Doe\n\n![[media/jane-doe.jpg]]\n\n## Notes\n"), "media/jane-doe.jpg");
+  assert.equal(pictureIn("# Jane\n\n![[jane.PNG|200]] ![[other.jpg]]"), "jane.PNG");
+  assert.equal(pictureIn("# Jane\n![Jane](media/jane%20doe.jpeg \"At home\")"), "media/jane doe.jpeg");
+  assert.equal(pictureIn("# Jane\n![](https://example.com/a.jpg)\n![[2024-01-02.md]]"), "");
+  assert.equal(pictureIn("# Jane\n\n## Notes\n![[receipt.jpg]]"), "");
+});
+
+test("pictures are found by link or slug, and sent small", async () => {
+  const own = await mkdtemp(join(tmpdir(), "hal-pictures-"));
+  const others = join(own, "People", "others");
+  await mkdir(join(others, "media"), { recursive: true });
+  const photo = await readFile(join(folder, "People", "marguerite-chen", "media", "marguerite-chen.jpg"));
+  const add = (slug: string, link: string) => writeFile(join(others, `${slug}.md`), `---\ntags: [person]\nslug: ${slug}\n---\n# X\n\n${link}\n`);
+  await add("linked", "![[portrait.jpg]]");
+  await add("named", "");
+  await add("escape", "![[../../../secret.jpg]]");
+  await add("none", "![[gone.jpg]]");
+  await writeFile(join(others, "media", "portrait.jpg"), photo);
+  await writeFile(join(others, "media", "named.JPEG"), photo);
+  await writeFile(join(own, "secret.jpg"), photo);
+  const { people } = await readNotes(own, TODAY);
+  assert.deepEqual(["linked", "named", "escape", "none"].map((slug) => people.get(slug)!.picture),
+    [join(others, "media", "portrait.jpg"), join(others, "media", "named.JPEG"), "", ""]);
+  await rm(own, { recursive: true });
+
+  const sent = await get("/person/marguerite-chen/picture");
+  assert.equal(sent.status, 200);
+  assert.equal(sent.headers["content-type"], "image/webp");
+  assert.match((await get("/person/marguerite-chen")).body, /<img src="\/person\/marguerite-chen\/picture"/);
+  assert.equal((await get("/person/mallory/picture")).status, 404);
+});
+
+test("a reminder can be put off, or someone moved down a list", async () => {
+  const who = (tags: string, more = "") => parsePerson(`---\ntags: [person, ${tags}]\n${more}\n---\n`, "a.md")!;
+  assert.deepEqual([who("friend"), who("friend"), who("alist"), who("blist, friend"), who("family"), who("friend", "keep_in_touch: 9")]
+    .map((person, i) => demotion(person, [90, 130, 50, 130, 50, 50][i]!)?.tag), ["blist", "clist", "blist", "clist", undefined, undefined]);
+
+  const path = join(folder, "People", "gareth-pugh", "Gareth Pugh.md");
+  const original = await readFile(path, "utf8");
+  const listed = async () => /aria-label="Put off the reminder about Gareth Pugh"/.test((await get("/")).body);
+  assert.ok(await listed());
+  assert.match((await get("/person/gareth-pugh/ignore")).body, /value="clist">Move to the C list/);
+  assert.match((await get("/person/henry-whitlock/ignore")).body, /Still waiting on you: Send the one-pager/);
+  assert.equal((await post("/person/gareth-pugh/ignore", { for: "week" })).headers.location, "/");
+  assert.ok(!await listed());
+  assert.equal(await readFile(path, "utf8"), original.replace("\n---\n\n#", "\nsnoozed_until: 2027-01-07\n---\n\n#"));
+  assert.match((await get("/person/gareth-pugh")).body, /No reminder until January 7/);
+  const { people } = await readNotes(folder, TODAY);
+  const back = (day: string) => losingTouch(people.values(), day).some(({ person }) => person.slug === "gareth-pugh");
+  assert.deepEqual([back("2027-01-06"), back("2027-01-07")], [false, true]);
+
+  await post("/person/gareth-pugh/ignore", { for: "", from: "/person/gareth-pugh" });
+  assert.equal(await readFile(path, "utf8"), original);
+  assert.ok(await listed());
+  await post("/person/gareth-pugh/ignore", { for: "clist" });
+  assert.ok(!await listed());
+  assert.equal((await post("/person/gareth-pugh/ignore", { for: "year" })).status, 404);
+  await writeFile(path, original);
+});
+
+test("every page can change the look, and comes back to itself", async () => {
+  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up"]) {
+    assert.match((await get(from)).body, /action="\/look"/, from);
+    assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
+  }
+});
+
+test("positions: the company is the first link, and only #current or \"to now\" means still there", () => {
+  const read = (line: string) => parsePerson(`---\ntags: [person]\n---\n## Positions\n- ${line}\n`, "A.md")!.positions[0]!;
+  const brief = (line: string) => { const p = read(line); return [p.title, p.where, p.when, p.current, p.company?.slug]; };
+  assert.deepEqual(brief("BA, Arts, [[Arts University]], 2001"), ["BA, Arts", "Arts University", "2001", false, "arts-university"]);
+  assert.deepEqual(brief("Member (Volunteer), [[Orgs/Café Board|the board]], 2018-09 to #current"), ["Member (Volunteer)", "the board", "2018-09 to now", true, "cafe-board"]);
+  assert.deepEqual(brief("Cook at [[Acme]] #current #promoted"), ["Cook", "Acme", "", true, "acme"]);
+  assert.deepEqual(brief("Cook, Acme, 2001 to 2004"), ["Cook", "Acme", "2001 to 2004", false, undefined]);
+  assert.deepEqual(brief("Cook, 2001"), ["Cook", "", "2001", false, undefined]);
+  assert.equal(read("[[Acme]]").title, "Acme");
+});
+
+test("a company page lists who is there now, then alumni", async () => {
+  const names = (html: string) => [...html.matchAll(/href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const person = (await get("/person/priya-raman")).body;
+  assert.match(person, /<a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
+  assert.match(person, /<a class="company whole" href="\/company\/clavius-consulting">Clavius Consulting<\/a>, <a class="company" href="\/city\/ottawa">Ottawa<\/a>/);
+  const [now, before] = (await get("/company/monolith-telecom")).body.split(">Alumni<");
+  assert.equal(names(now!).length, 16);
+  assert.deepEqual(names(before!), ["arthur-bell"]);
+  const clavius = await get("/company/clavius-consulting");
+  assert.match(clavius.body, /Nobody you know is there now/);
+  assert.deepEqual(names(clavius.body), ["amara-diallo", "priya-raman", "tomas-reyes"]);
+  assert.equal((await get("/company/nowhere")).status, 404);
+  assert.equal((await post("/look", { look: "dark", from: "/company/clavius-consulting" })).headers.location, "/company/clavius-consulting");
+});
+
+test("a city page lists the people there", async () => {
+  assert.match((await get("/person/gareth-pugh")).body, /<a class="company" href="\/city\/st-johns">St. John&#39;s<\/a>/);
+  const names = (html: string) => [...html.matchAll(/class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const montreal = await get("/city/montreal");
+  assert.match(montreal.body, /<h1>Montréal<\/h1>/);
+  assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
+  // Arthur Bell lived in Ottawa too.
+  assert.deepEqual(names((await get("/city/ottawa")).body), ["marguerite-chen", "priya-raman"]);
+  assert.equal((await get("/city/nowhere")).status, 404);
+  assert.equal((await post("/look", { look: "dark", from: "/city/ottawa" })).headers.location, "/city/ottawa");
+});
+
+test("lists and dates can be browsed", async () => {
+  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tie|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const list = (await get("/list/alist")).body;
+  assert.match(list, /<h1>A list<\/h1>/);
+  assert.deepEqual(names(list), ["fiona-obrien", "rosa-delgado"]);
+  assert.ok(!names((await get("/list/friend")).body).includes("arthur-bell"));
+  const birthdays = (await get("/dates/birthday")).body;
+  // Sofia's is today, Luc's in five days; the others are in May and October.
+  assert.deepEqual(names(birthdays), ["sofia-marchetti", "luc-tremblay", "priya-raman", "fiona-obrien"]);
+  assert.match(birthdays, /Turning 38<.*?>Today</);
+  assert.deepEqual(names((await get("/dates/deathday")).body), ["arthur-bell"]);
+  for (const path of ["/list/person", "/list/constructor", "/dates/constructor", "/dates/wedding"]) assert.equal((await get(path)).status, 404, path);
+  for (const path of ["/browse", "/", "/people"]) assert.equal((await get(path)).status, 200);
+  for (const from of ["/browse", "/list/alist", "/dates/birthday"]) assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
+});
+
+test("saying you connected sets last_contact and ends the reminder", async () => {
+  const path = join(folder, "People", "ingrid-solberg", "Ingrid Solberg.md");
+  const original = await readFile(path, "utf8");
+  await post("/person/ingrid-solberg/ignore", { for: "week" });
+  assert.equal((await post("/person/ingrid-solberg/ignore", { for: "talked" })).headers.location, "/");
+  assert.equal(await readFile(path, "utf8"), original.replace("\n---\n\n#", "\nlast_contact: 2026-12-31\n---\n\n#"));
+  const page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /Last talked<\/span><span class="t">Today</);
+  assert.doesNotMatch(page, /No reminder until/);
+  assert.doesNotMatch((await get("/")).body, /reminder about Ingrid/);
+  assert.equal((await readNotes(folder, TODAY)).people.get("ingrid-solberg")!.lastContact, TODAY);
+  await writeFile(path, original);
+});
+
+test("the trail holds the pages you came through, each once", () => {
+  const at = (left: Spot | undefined, url: string, pass = false): Spot =>
+    ({ url, name: url, n: left ? left.n + 1 : 0, pass, trail: trailTo(left, url) });
+  const behind = (spot: Spot) => spot.trail.map((stop) => stop.url);
+  const ann = at(at(undefined, "/?day=3"), "/person/ann");
+  const city = at(ann, "/city/ottawa");
+  const ben = at(city, "/person/ben");
+  assert.deepEqual(behind(ben), ["/?day=3", "/person/ann", "/city/ottawa"]);
+  assert.deepEqual(behind(at(ben, "/city/ottawa")), ["/?day=3", "/person/ann"]);
+  // A form is never in the trail, and saving it leaves the person's own trail as it was.
+  const form = at(ben, "/person/ben/follow-up", true);
+  assert.equal(behind(form).at(-1), "/person/ben");
+  assert.deepEqual(behind(at(at(form, "/person/ben/follow-up", true), "/person/ben")), behind(ben));
+  assert.equal(behind(at(form, "/person/cy")).at(-1), "/person/ben");
+  assert.deepEqual(behind(at(ben, "/person/ben")), behind(ben));
+  assert.deepEqual(behind(at(ben, "/")), []);
+  // Anything picked from a side panel starts again at Home, so lists never pile up behind each other.
+  const today = at(undefined, "/");
+  const list = { ...at(today, "/list/blist"), trail: trailTo(today, "/list/blist", true) };
+  assert.deepEqual(trailTo(list, "/list/alist", true).map((stop) => stop.url), ["/"]);
+  assert.deepEqual(trailTo(at(list, "/person/ann"), "/list/blist", true).map((stop) => stop.url), ["/"]);
+  assert.deepEqual(trailTo(ben, "/list/alist", true), []);
+});
+
+test("adding a skill touches only that list, however it is written", () => {
+  const wrap = (fields: string, nl: string) => ["---", ...fields.split("\n"), "---", "", "skills: not here", ""].join(nl);
+  const cases: [string, string][] = [
+    ["a: 1\nskills:\n  - php\n  - css # keep\nb: 05-14 # keep", "a: 1\nskills:\n  - php\n  - css # keep\n  - c#\nb: 05-14 # keep"],
+    ["skills:\n- php\nb: 1", "skills:\n- php\n- c#\nb: 1"],
+    ["skills:\n  - \ninterests:\n  - ", "skills:\n  - c#\ninterests:\n  - "],
+    ["skills:\n  -\nb: 1", "skills:\n  - c#\nb: 1"],
+    ["skills: [php, css]", "skills: [php, css, c#]"],
+    ["skills: []\nb: 1", "skills: [c#]\nb: 1"],
+    ["skills: php, css\nb: 1", "skills: php, css, c#\nb: 1"],
+    ["skills:\nb: 1", "skills:\n  - c#\nb: 1"],
+    ["skills: ", "skills: \n  - c#"],
+    ["b: 1", "b: 1\nskills:\n  - c#"],
+  ];
+  for (const [from, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withItem(wrap(from, nl), "skills", "c#"), wrap(to, nl), from);
+  // Words that YAML would read as something else are quoted.
+  assert.match(withItem("---\nskills:\n  - php\n---\n", "skills", "yes"), /- "?yes"?\n/);
+  assert.match(withItem("---\nskills:\n  - php\n---\n", "skills", "2024"), /- "2024"\n/);
+  assert.throws(() => withItem("no frontmatter", "skills", "php"));
+});
+
+test("skills and interests: shared ones are links, and more can be added", async () => {
+  const path = join(folder, "People", "ingrid-solberg", "Ingrid Solberg.md");
+  const original = await readFile(path, "utf8");
+  let page = (await get("/person/ingrid-solberg")).body;
+  assert.doesNotMatch(page, /Good at|>Likes</);
+  assert.match(page, /Show all 13/);
+  assert.match(page, /<a href="\/interests\/sailing">Sailing<\/a>/);
+  assert.match(page, /<span>Typescript<\/span>/);
+  // Arthur has died, so mentoring isn't shared with anyone to ask.
+  assert.match(page, /<span>Mentoring<\/span>/);
+  const sailing = (await get("/interests/sailing")).body;
+  assert.match(sailing, /<h1>Sailing<\/h1>/);
+  assert.match(sailing, /ingrid-solberg/);
+  assert.match(sailing, /henry-whitlock/);
+  for (const gone of ["/skills/sailing", "/skills/constructor", "/interests/%20"]) assert.equal((await get(gone)).status, 404, gone);
+  assert.equal((await post("/look", { look: "dark", from: "/interests/sailing" })).headers.location, "/interests/sailing");
+
+  for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/ingrid-solberg/skills", { name: " Optical Networks, C++, PHP" })).headers.location, "/person/ingrid-solberg");
+  await post("/person/ingrid-solberg/interests", { name: "Chess" });
+  assert.equal(await readFile(path, "utf8"), original
+    .replace("  - facilitation\n", "  - facilitation\n  - optical-networks\n  - c++\n")
+    .replace("  - sailing\n", "  - sailing\n  - chess\n"));
+  page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /<a href="\/skills\/optical-networks">Optical networks<\/a>/);
+  assert.match((await get("/interests/chess")).body, /oluwaseun-adeyemi/);
+  assert.equal((await get("/skills/c%2B%2B")).status, 200);
+  assert.equal((await get("/skills/c")).status, 404);
+  assert.equal((await post("/person/ingrid-solberg/skills", { name: "x".repeat(61) })).status, 413);
+  await writeFile(path, original);
+});
+
+test("a long note opens in place", async () => {
+  const page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /<li><details id="note-2"><summary><span>Worked with her[^<]*eleven\.<\/span><\/summary><\/details><\/li><li>Prefers a call/);
 });

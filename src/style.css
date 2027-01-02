@@ -2,25 +2,26 @@
 @font-face{font-family:Plex;font-weight:500;font-display:swap;src:url(/fonts/500.woff2) format("woff2")}
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(/fonts/600.woff2) format("woff2")}
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
-:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--blue:light-dark(#1558b8,#86b7ff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#8a5a00,#ffcb52);--gold:light-dark(#dc9a00,#ffcb52)}
+:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--blue:light-dark(#1558b8,#86b7ff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
 [data-look=light]{color-scheme:light}
 [data-look=dark]{color-scheme:dark}
-[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--blue:#7a4314;--late:#a5301a;--soon:#7d5600}
+[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--blue:#7a4314;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 15px/1.45 var(--type);-webkit-text-size-adjust:100%}
 h1,h2,p,ul{margin:0;padding:0}
 ul{list-style:none}
 a{color:inherit;text-decoration:none}
-a:focus-visible{outline:3px solid var(--soon);outline-offset:2px;border-radius:6px}
+a:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
 h1{font-size:30px;line-height:1.15;font-weight:600;text-wrap:balance}
 h2{font-size:17px;font-weight:600}
-main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(var(--side),env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
+main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(var(--side),env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(var(--side),env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
 .panel,.tile{background:var(--panel);border-radius:8px;padding:14px 16px}
 .panel h2{padding-bottom:4px}
 .columns,.stack{display:flex;flex-direction:column;gap:16px}
 .t{display:block;font-weight:500;overflow-wrap:anywhere}
 .s{display:block;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 .tag{flex:none;font-size:13px;font-weight:600;color:var(--soft)}
+/* Yellow is unreadable as words on white, and brown once darkened. So on light pages the edge of a card is yellow and the words are black. */
 .late{color:var(--late)}.soon{color:var(--soon)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child>.row{border-bottom:0}
@@ -31,9 +32,59 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .day{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tools{flex:none;display:flex;gap:8px}
 .day a,.look button{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);font-weight:600}
-.look button{width:44px;padding:0;justify-content:center}
+.look button{justify-content:center;width:44px;padding:0;margin-right:-10px;background:none}
 .look svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .by-night{display:none}
+/* In the corner nearest the thumb; the page ends with room to scroll past it. */
+.find{position:fixed;right:max(var(--side),env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--blue);color:var(--ground);box-shadow:0 2px 10px #0005}
+.find:focus-visible{border-radius:50%}
+.find svg,.close svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+html{overscroll-behavior-x:none}
+.side{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);animation:slide .16s ease-out}
+.filters{inset:0 auto 0 0;--away:-100%}
+dialog::backdrop{background:#0008}
+@keyframes slide{from{transform:translateX(var(--away,100%))}}
+@media(prefers-reduced-motion:reduce){dialog{animation:none}}
+.sheet{width:min(100%,480px);max-width:none;margin:auto auto 0;border:0;border-radius:16px 16px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom));background:var(--panel);color:var(--ink);animation:rise .16s ease-out}
+@keyframes rise{from{transform:translateY(100%)}}
+.choices{display:flex;flex-direction:column;gap:8px}
+.choices h2{padding-bottom:6px}
+.choices button,.cancel{width:100%;min-height:52px;padding:8px 16px;border-radius:6px;background:var(--raised);font-weight:600;text-align:center}
+.choices .s{font-weight:400}
+.cancel{margin-top:8px;background:none;color:var(--blue)}
+.snoozed{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px}
+.snoozed button{flex:none;min-height:44px;padding:0 8px;font-weight:600;color:var(--blue)}
+.touch li{position:relative}
+.ignore{position:absolute;top:0;right:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:color-mix(in srgb,var(--soft) 66%,var(--panel))}
+.ignore svg{width:16px;height:16px;transform:translate(6px,-6px);fill:none;stroke:currentColor;stroke-width:3.8;stroke-linecap:round}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.side>div{position:relative;display:flex;flex-direction:column;height:100%;padding:max(14px,env(safe-area-inset-top)) 16px 0}
+.filters>div{overflow-y:auto}
+.filters h2{flex:none;line-height:48px;padding:0}
+.filters .stack{padding-bottom:16px}
+.looks{flex:none}
+.top nav{flex:1 1 auto;min-width:0}
+/* One line: a long trail scrolls sideways and starts at its end. */
+.crumbs{display:flex;align-items:center;margin:0 0 0 -8px;padding:0;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
+.crumbs::-webkit-scrollbar{display:none}
+.crumbs li{flex:none;display:flex;align-items:center;color:var(--soft)}
+.crumbs li+li::before{content:"";width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:-2px}
+.crumbs a{display:flex;align-items:center;min-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
+.crumbs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.crumbs [aria-current]::before{margin-right:8px}
+.finder .back{flex:none}
+.finder .search{margin-right:48px}
+.finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
+.close{position:absolute;top:max(14px,env(safe-area-inset-top));right:10px;display:flex;align-items:center;justify-content:center;width:48px;height:48px}
+.search input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);font-size:16px}
+/* The panel has its own cross, so the browser's is one too many. */
+.search input::-webkit-search-cancel-button{display:none}
+.search input::placeholder{color:var(--soft)}
+/* Rows that are out of sight aren't laid out, so thousands of people still open at once. */
+.people li{content-visibility:auto;contain-intrinsic-size:auto 56px}
+.finder .people:empty+.empty{flex:1}
+.finder .people:empty{flex:none}
+[hidden]{display:none!important}
 @media(prefers-color-scheme:dark){.by-night{display:block}.by-day{display:none}}
 .week{position:relative;gap:4px}
 .week a{flex:0 0 min(64px,calc((100% - 28px)/7.5));text-align:center;padding:2px 0 4px}
@@ -48,33 +99,45 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
 .touch{gap:8px;padding-block:8px 4px;scroll-snap-type:x proximity}
 .touch li{flex:0 0 max(104px,min(30%,170px));scroll-snap-align:start}
-.touch a{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
+.touch .tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
 .touch .t{font-weight:600;line-height:1.25}
-.touch .tag{margin-top:auto}
-.ring{flex:none;width:54px;height:54px;fill:none;stroke:var(--track);stroke-width:7}
-.ring .on{stroke:currentColor}
-.back{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin:-10px 0 -8px;font-weight:500;color:var(--blue)}
+.touch .face{width:64px;height:64px;font-size:21px}
+/* Drawn as a background, since a border would curl up at the round corners. */
+.late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
+.touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
+.top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
+.back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
 .who{display:flex;align-items:center;gap:16px}
 .who .s{font-size:15px}
-.face{flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;font-size:13px;font-weight:600;line-height:1}
+.company{color:var(--blue);font-weight:500}
+/* Taller than the words, so it is easy to tap. */
+/* A name moves to the next line in one piece, and takes its comma along. */
+.whole-name{display:inline-block}
+a.company{padding:8px 0}
+.row:has(.whole){position:relative}
+.whole::after{content:"";position:absolute;inset:0}
+.whole~.company{position:relative;z-index:1;padding:12px 16px 12px 4px;margin:-12px -16px -12px -4px}
+.face img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.face{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;font-size:13px;font-weight:600;line-height:1}
 .who .face{width:76px;height:76px;font-size:27px}
-.f0{background:light-dark(#d9e7fc,#213f63);color:light-dark(#174a8c,#b5d4ff)}.f1{background:light-dark(#e6e1fa,#403a66);color:light-dark(#4f3c9c,#d6ccff)}.f2{background:light-dark(#d5efe4,#20503f);color:light-dark(#14604a,#a3ecce)}.f3{background:light-dark(#fbdfd8,#5d3830);color:light-dark(#8e2f1a,#ffc3b3)}.f4{background:light-dark(#f8e7bf,#544625);color:light-dark(#6d4a00,#ffe09a)}
+.f0{background:light-dark(#d9e7fc,#213f63);color:light-dark(#174a8c,#b5d4ff)}.f1{background:light-dark(#e6e1fa,#403a66);color:light-dark(#4f3c9c,#d6ccff)}.f2{background:light-dark(#d5efe4,#20503f);color:light-dark(#14604a,#a3ecce)}.f3{background:light-dark(#fbdfd8,#5d3830);color:light-dark(#8e2f1a,#ffc3b3)}.f4{background:light-dark(#fbdcec,#5a2f47);color:light-dark(#8a1f57,#ffc0dc)}
 .actions{display:flex;gap:8px;max-width:600px}
-.actions a{flex:1 1 0;text-align:center;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:6px;background:var(--raised);font-weight:600}
+/* Each is as wide as its words plus an equal share of the room left. */
+.actions a{flex:1 1 auto;white-space:nowrap;text-align:center;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:6px;background:var(--raised);font-weight:600}
 .actions a:first-child{background:var(--blue);color:var(--ground)}
-.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.facts{display:flex;gap:8px;max-width:600px}
+.facts .tile:not(.pick){flex:1 1 auto;padding-inline:12px}
 input,button{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer}
-button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid var(--soon);outline-offset:2px}
+button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 .row form{flex:none}
 .check{width:44px;height:44px;margin:0 -6px 0 -10px;display:flex;align-items:center;justify-content:center;border-radius:50%}
 .check span{width:24px;height:24px;border-radius:50%;border:2px solid var(--blue)}
 .check span{display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;line-height:1;color:var(--ground)}
 .check:active span,.done .check span{background:var(--blue)}
 /* As wide as the circle on a follow-up, so the words line up. */
-.sign{flex:none;width:28px;height:28px;margin:0 2px 0 -2px;fill:none;stroke:var(--soon);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sign.deathday{stroke:var(--soft)}
+.row .face{width:32px;height:32px;margin-right:-4px;font-size:12px}
 .done .t{text-decoration:line-through;color:var(--soft)}
 /* Hidden, not removed, so the title keeps its line breaks and the list does not jump. */
 .done .tag{visibility:hidden}
@@ -83,29 +146,57 @@ button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid va
 .field input::placeholder{color:var(--soft)}
 fieldset{border:0;margin:0;padding:0}
 legend{padding:0 0 6px;font-weight:500}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);cursor:pointer}
+/* Equal widths, so nothing moves when the chosen one turns bold. */
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.chip{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:min(1em,4vw);white-space:nowrap;border-radius:6px;background:var(--raised);cursor:pointer}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--blue);color:var(--ground);font-weight:600}
 .save{min-height:48px;border-radius:6px;background:var(--blue);color:var(--ground);font-weight:600}
-.lists{position:relative}
-/* The ? sits beside the heading, and its answer opens below the letters so they stay put. */
-.lists summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;font-weight:600;color:var(--blue)}
+/* The list tile, and the choices that open below it, over the page. */
+.pick{position:relative;flex:0 0 auto;padding:0}
+.pick summary{height:100%;padding:14px 12px;border-radius:8px;cursor:pointer;list-style:none}
+.pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pick summary .t{color:var(--list,var(--ink))}
+.pick summary[class] .t{font-weight:700}
 summary::-webkit-details-marker{display:none}
-.lists summary::before{content:"";position:absolute;width:24px;height:24px;border:2px solid currentColor;border-radius:50%}
-.lists summary:focus-visible{outline:3px solid var(--soon);outline-offset:-2px;border-radius:6px}
-.why{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}
+.pick button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:5px 8px;border-radius:6px;text-align:left;font-size:15px}
+.pick b{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:2px solid var(--list,var(--edge));border-radius:6px;font-weight:600}
+.pick [aria-pressed=true]{background:var(--raised)}
+.pick [aria-pressed=true] b{background:var(--list,var(--edge));color:var(--on,var(--ground))}
+.pick form .s{margin-top:4px;padding:10px 8px 6px;border-top:1px solid var(--line)}
 .letters{display:flex;gap:6px;padding:8px 0}
-.letters form{flex:1 1 0}
-.letters button{width:100%;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
-.letters [aria-pressed=true]{background:var(--list);color:var(--on,var(--ground))}
+.letters a{flex:1 1 0}
+.letters a{display:flex;align-items:center;justify-content:center;min-height:44px;border:2px solid var(--list);border-radius:6px;font-weight:600}
 .alist{--list:light-dark(#08783a,#3df08f)}.blist{--list:light-dark(#1f7d4b,#36c97c)}.clist{--list:light-dark(#3a7a59,#33a56b)}.dlist{--list:light-dark(#56755f,#38805b);--on:#fff}.elist{--list:light-dark(#626c75,#93a3ab)}.flist{--list:light-dark(#c2331f,#ff6b5e)}
-.more summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
+.more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
+/* A row may run a little into the margin, so a button that nearly fits stays beside the others. */
+.traits ul{display:flex;flex-wrap:wrap;gap:6px;margin-right:-10px;padding:8px 0 2px}
+.traits li{max-width:100%;overflow-wrap:anywhere}
+.traits li>:is(a,span),.plus summary{display:flex;align-items:center;min-height:36px;padding:3px 8px;border-radius:6px;background:var(--raised);font-weight:500}
+.traits li>a{color:var(--blue)}
+/* The ones past the eighth wait for "Show all". */
+.traits .long li:nth-child(n+9):not(.new){display:none}
+.traits:has(.more[open]) li:nth-child(n+9){display:block}
+.traits .more[open] span:first-child,.traits .more:not([open]) span:last-child{display:none}
+.add button,.plus{--green:light-dark(#08783a,#36c97c)}
+.plus summary{border:1.5px solid;background:none;cursor:pointer;list-style:none;font-weight:600;color:var(--green)}
+/* The box takes the button's place, on a line of its own. */
+.traits .new:has([open]){flex:1 0 100%;padding-right:10px}
+.plus[open] summary{display:none}
 .add{display:flex;gap:8px;padding:6px 0}
 .add input{flex:1 1 auto;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);font-size:16px}
 .add input::placeholder{color:var(--soft)}
-.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--raised);font-weight:600}
+.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--green);color:var(--ground);font-weight:600}
+.hints{display:flex;flex-wrap:wrap;gap:6px}
+.hints button{min-height:36px;max-width:100%;padding:3px 8px;border:1.5px dashed var(--edge);border-radius:6px;font-weight:500;text-align:left}
+.hints:not(:empty){padding:4px 0 2px}
 .notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.notes li summary{position:relative;display:block;padding-right:28px;cursor:pointer;list-style:none}
+.notes li summary span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.notes li [open] summary span{display:block}
+.notes li summary::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.notes li [open] summary::after{top:10px;transform:rotate(225deg)}
 .notes li+li{border-top:1px solid var(--line)}
 .tie{display:flex;gap:12px;align-items:center;min-height:56px}
 .tie .t,.tie .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -114,13 +205,11 @@ summary::-webkit-details-marker{display:none}
 @media(hover:hover){a.grow:hover .t,a.tile:hover .t,a.tie:hover .t{color:var(--blue)}.week a:not([aria-current]):hover .date{background:var(--panel)}}
 @media(hover:hover){.week,.touch{scrollbar-width:thin;scrollbar-color:var(--line) transparent}}
 @media(min-width:821px){
-main{padding:32px 32px 56px;gap:18px}
+main{padding:32px 32px 96px;gap:18px}
 .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}
-.facts{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 /* Reading: larger type and more room between lines. */
 [data-look=reading] body{font-size:17px;line-height:1.55}
 [data-look=reading] .s,[data-look=reading] .tag{font-size:15px}
 [data-look=reading] .notes li{font-size:18px;line-height:1.5}
 [data-look=reading] .week,[data-look=reading] .actions{font-size:15px}
-[data-look=reading] .touch .tag{font-size:13px}

@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
-import type { FollowUp, Notes, Person } from "./notes.ts";
+import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
+import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
+import { LAYER_SCRIPT } from "./layers.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
-import { BY_TAG, hasDied, losingTouch } from "./touch.ts";
+import { SHEET_SCRIPT } from "./sheet.ts";
+import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
+import { TRAIL_SCRIPT } from "./trail.ts";
+import { countTraits, MAX_TRAIT, type Trait, traitKey, TRAITS, traitWords } from "./traits.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
@@ -19,6 +24,8 @@ const SCRIPT = `{
 const $ = (s) => document.querySelector(s), rows = [".week", ".touch"];
 const places = () => rows.map((s) => $(s)?.scrollLeft);
 const putBack = (at) => rows.forEach((s, i) => { if ($(s) && at[i] != null) $(s).scrollLeft = at[i]; });
+// A long trail shows its end, also once the letters change size.
+const toEnd = () => { const list = $(".crumbs"); if (list) list.scrollLeft = list.scrollWidth; };
 const week = $(".week"), day = $(".week [aria-current]");
 if (week && day) {
   let at;
@@ -28,28 +35,47 @@ if (week && day) {
 addEventListener("click", (e) => {
   if (e.target.closest(".week a")) try { sessionStorage.week = $(".week").scrollLeft; } catch {}
 });
+addEventListener("click", (e) => {
+  const plus = e.target.closest(".plus summary")?.parentElement;
+  if (plus) setTimeout(() => { if (plus.open) plus.querySelector("input").focus(); });
+});
 addEventListener("submit", async (e) => {
   const form = e.target;
   if (!form.matches(".swap")) return;
   e.preventDefault();
   const n = [...document.querySelectorAll(".swap")].indexOf(form);
   try {
-    const answer = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form)) });
+    const answer = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form, e.submitter)) });
     if (!answer.ok) throw 0;
     const fresh = new DOMParser().parseFromString(await answer.text(), "text/html");
-    const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
-    $("main").replaceWith(fresh.querySelector("main"));
     document.documentElement.dataset.look = fresh.documentElement.dataset.look;
     document.querySelectorAll("[name=theme-color]").forEach((m) => m.remove());
     document.head.append(...fresh.querySelectorAll("[name=theme-color]"));
+    if (form.matches(".look")) {
+      // Only the button changes, so anything half typed stays.
+      $(".looks").replaceWith(fresh.querySelector(".looks"));
+      toEnd();
+      return $(".look button").focus({ preventScroll: true });
+    }
+    const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
+    fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
+    $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
-    document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
-    (form.matches(".look") ? $(".look button") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
+    toEnd();
+    document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
+    // Ready for the next one.
+    if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
+    (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
 }`;
-/** Lets the browser run that script and no other. */
-export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPT).digest("base64")}`;
+const SCRIPTS = `${SCRIPT}
+${FIND_SCRIPT}
+${SHEET_SCRIPT}
+${LAYER_SCRIPT}
+${TRAIL_SCRIPT}`;
+/** Lets the browser run those scripts and no others. */
+export const SCRIPT_HASH = `sha256-${createHash("sha256").update(SCRIPTS).digest("base64")}`;
 
 /** Text that is safe to place in the page. Everything not in Html is escaped by `html`. */
 class Html {
@@ -72,18 +98,42 @@ const personUrl = (slug: string) => `/person/${encodeURIComponent(slug)}`;
 /** The colour around the page in the browser; the same as --ground in style.css. */
 const GROUND = { light: "#f3f4f6", dark: "#131416", reading: "#f5ead6" };
 
-function page(title: string, look: Look, body: Html): string {
+const searchBox = (typed = ""): Html =>
+  html`<form class="search" role="search" action="/people"><input type="search" name="q" value="${typed}" aria-label="Find someone" placeholder="Find someone" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" autofocus></form>`;
+
+const CROSS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+
+/** What can be browsed: people by tag, and the year's dates by kind. */
+const TAGS: Record<string, string> = { friend: "Friends", family: "Family" };
+const DATES: Record<Kind, string> = { birthday: "Birthdays", anniversary: "Anniversaries", deathday: "Death days" };
+const browseRows = (base: string, names: Record<string, string>): Html =>
+  html`<ul>${Object.entries(names).map(([id, name]) => html`<li><a class="row" href="/${base}/${id}"><span class="t">${name}</span></a></li>`)}</ul>`;
+const BROWSE = html`<section class="panel"><h2>Lists</h2><div class="letters">${LISTS.map((list) => html`<a class="${list.tag}" href="/list/${list.tag}" aria-label="${list.letter} list">${list.letter}</a>`)}</div>${browseRows("list", TAGS)}</section>
+<section class="panel"><h2>Coming up</h2>${browseRows("dates", DATES)}</section>`;
+
+/** The button in the corner, the panel that it or a swipe opens, and the one from the other side. */
+const FINDER = html`<a class="find" href="/people" aria-label="Find someone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20.5 20.5"/></svg></a>
+<dialog class="side finder" aria-label="Find someone"><div><button class="close" aria-label="Close">${CROSS}</button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p><a class="back" href="/browse" data-filters>Lists and dates</a></div></dialog>
+<dialog class="side filters" aria-label="Lists and dates"><div><button class="close" aria-label="Close">${CROSS}</button><h2>Lists and dates</h2><div class="stack">${BROWSE}</div></div></dialog>`;
+
+function page(title: string, look: Look, body: Html, finder: Html | false = FINDER): string {
   const around = look === "auto"
     ? html`<meta name="theme-color" content="${GROUND.light}" media="(prefers-color-scheme:light)"><meta name="theme-color" content="${GROUND.dark}" media="(prefers-color-scheme:dark)">`
     : html`<meta name="theme-color" content="${GROUND[look]}">`;
-  return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main><script>${new Html(SCRIPT)}</script></body></html>`.text;
+  return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${finder}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
 }
 
-function face(name: string): Html {
+const companyUrl = (company: Company) => `/company/${encodeURIComponent(company.slug)}`;
+const cityUrl = (city: string) => `/city/${encodeURIComponent(slugOf(city))}`;
+const employer = (person: Person): Company | undefined => person.positions.findLast((p) => p.current && p.company)?.company;
+const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
+
+/** Their picture, over initials that show when there is none or it won't load. */
+function face(name: string, person?: Person): Html {
   const words = name.split(/\s+/).filter(Boolean);
   const initials = [words[0], words.length > 1 ? words.at(-1) : undefined].map((w) => (w ? [...w][0] : "")).join("");
   const colour = [...name].reduce((hash, c) => (hash * 31 + c.codePointAt(0)!) % 9973, 0) % 5;
-  return html`<span class="face f${colour}" aria-hidden="true">${initials.toUpperCase()}</span>`;
+  return html`<span class="face f${colour}" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="async">`}</span>`;
 }
 
 function dueClass(due: string, today: string): string {
@@ -103,15 +153,10 @@ const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !
 
 function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
-  const words = html`<span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span>`;
-  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
+  const words = html`<span class="t">${followUp.title}</span><span class="between"><span class="s">${person?.name ?? followUp.person}</span>${dueTag(followUp, today)}</span>`;
+  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}</div></li>`;
 }
 
-const ICONS: Record<Kind, string> = {
-  birthday: "M4 20h16v-8H4zM4 16h16M12 12V8M12 5v.01",
-  anniversary: "M9 9a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M15 4a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11",
-  deathday: "M9 21h6V11H9zM12 11V8M12 2.5c2 2.2 2 5.5 0 5.5s-2-3.3 0-5.5",
-};
 
 function occasionText({ person, kind, years }: Occasion): string {
   const count = years && `${years} ${years === 1 ? "year" : "years"}`;
@@ -121,7 +166,7 @@ function occasionText({ person, kind, years }: Occasion): string {
 }
 
 const occasionRow = (occasion: Occasion): Html =>
-  html`<li><div class="row"><svg class="sign ${occasion.kind}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[occasion.kind]}"/></svg><a class="grow" href="${personUrl(occasion.person.slug)}"><span class="t">${occasion.person.name}</span><span class="s">${occasionText(occasion)}</span></a></div></li>`;
+  html`<li><a class="row" href="${personUrl(occasion.person.slug)}">${face(occasion.person.name, occasion.person)}<span class="grow"><span class="t">${occasion.person.name}</span><span class="s">${occasionText(occasion)}</span></span></a></li>`;
 
 /** Enough to swipe through; more would only slow the page down. */
 const MAX_TILES = 30;
@@ -139,7 +184,27 @@ const lookButton = (look: Chosen, from: string, only = ""): Html =>
 
 /** HAL can't tell which side "auto" is showing, so the style sheet picks one of two buttons. */
 const lookToggle = (look: Look, from: string): Html =>
-  look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from);
+  html`<span class="looks">${look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from)}</span>`;
+
+/** The first line of every page but Today: the way back, and the look button. */
+const HOME = html`<li><a href="/" aria-label="Today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg></a></li>`;
+/** The trail to this page, and the look button. `pass` is for a page that the trail should leave out, such as a form. */
+const topLine = (here: string, look: Look, from: string, { pass = false, parent }: { pass?: boolean; parent?: Person } = {}): Html =>
+  html`<div class="top" ${pass && html`data-pass`}><nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(look, from)}</div>`;
+
+/** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
+function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
+  const owed = notes.followUps.filter((f) => !f.done && f.person === person.slug);
+  const lower = demotion(person, days);
+  const limit = lower && LIMITS[lower.tag];
+  return html`<form class="swap choices" method="post" action="${personUrl(person.slug)}/ignore"><h2>${person.name}</h2>${owed.length > 0 && html`<p class="s">Still waiting on you: ${owed.map((f) => f.title).join(", ")}</p>`}
+<button name="for" value="talked">We connected<span class="s">Sets last talked to today</span></button><button name="for" value="week">Remind me in a week</button><button name="for" value="month">Remind me in a month</button>
+${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.letter} list<span class="s">${limit ? `Reminds you after ${limit} days` : "No more reminders"}</span></button>`}</form>`;
+}
+
+export function ignorePage(who: Drifting, notes: Notes, look: Look = "auto"): string {
+  return page(`Remind me about ${who.person.name}`, look, html`${topLine(who.person.name, look, `${personUrl(who.person.slug)}/ignore`, { pass: true })}${ignoreForm(who, notes)}`, false);
+}
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
 export function todayPage(notes: Notes, today: string, day?: number, look: Look = "auto"): string {
@@ -157,9 +222,9 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
 
   const drifting = losingTouch(notes.people.values(), today);
   const tiles = drifting.slice(0, MAX_TILES).map(({ person, days, allowed }) => {
-    // The ring drains the longer it has been: full when just due, a third left at three times over.
-    const left = (138.2 * allowed) / days;
-    return html`<li><a class="tile" href="${personUrl(person.slug)}"><svg class="ring ${days >= allowed * 2 ? "late" : "soon"}" viewBox="0 0 54 54" aria-hidden="true"><circle cx="27" cy="27" r="22"/><circle class="on" cx="27" cy="27" r="22" stroke-dasharray="${left.toFixed(1)} 138.2" transform="rotate(-90 27 27)"/></svg><span class="t">${person.name}</span><span class="tag ${days >= allowed * 2 ? "late" : "soon"}">${agoText(person.lastContact!, today).replace(" ago", "")}</span></a></li>`;
+    // Red once it has been twice as long as it should, yellow before that.
+    const how = days >= allowed * 2 ? "late" : "soon";
+    return html`<li><a class="tile ${how}-edge" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span><span class="unseen">Last talked ${agoText(person.lastContact!, today)}</span></a><a class="ignore" href="${personUrl(person.slug)}/ignore" data-sheet="ignore-${person.slug}" aria-label="Put off the reminder about ${person.name}">${CROSS}</a></li>`;
   });
 
   const waiting = shown.filter((f) => (day === undefined ? slot(f) < 7 : slot(f) === day));
@@ -172,39 +237,60 @@ export function todayPage(notes: Notes, today: string, day?: number, look: Look 
 
   return page("HAL", look, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookToggle(look, from)}</div></header>
 <nav class="week" aria-label="Days">${week}</nav>
-${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul></section>`}
+${day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul>${drifting.slice(0, MAX_TILES).map((who) => html`<dialog class="sheet" id="ignore-${who.person.slug}" aria-label="Remind me about ${who.person.name}">${ignoreForm(who, notes)}<button class="cancel">Cancel</button></dialog>`)}</section>`}
 <div class="columns"><section class="panel"><h2>${day === undefined ? "Waiting on you" : "Follow-ups"}</h2>${waiting.length ? html`<ul>${waiting.map((f) => followUpRow(f, notes, today, from))}</ul>` : html`<p class="empty">Nothing is due.</p>`}</section>
 <div class="stack">${onThisDay.length > 0 && html`<section class="panel"><h2>On this day</h2><ul>${onThisDay.map(occasionRow)}</ul></section>`}
 ${later.length > 0 && html`<section class="panel"><h2>Coming up</h2><ul>${later.map((f) => followUpRow(f, notes, today, from))}</ul></section>`}</div></div>`);
 }
 
-/** The buttons that move someone between lists; tapping the one they're on takes them off it. */
-function listPanel(person: Person): Html {
+/** The list someone is on. A tap opens all of them, one under the other, to pick another. */
+function listPicker(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
-  const limit = (tag: string) => BY_TAG.find(([name]) => name === tag)?.[1];
-  return html`<section class="panel lists"><h2>List</h2>
-<div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
-<p class="s">${current?.meaning ?? "Not on a list yet."}</p>
-<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
-<p>Losing touch uses them too. It reminds you about A-listers after ${limit("alist")} days and B-listers after ${limit("blist")}, and never about F-listers.</p></div></details></section>`;
+  const row = (tag: string, letter: string, name: string, meaning: string) =>
+    html`<button class="${tag}" name="list" value="${tag}" aria-pressed="${tag === (current?.tag ?? "") ? "true" : "false"}" aria-label="${name}"><b>${letter}</b><span>${meaning}</span></button>`;
+  return html`<details class="tile pick" id="lists"><summary class="${current?.tag ?? ""}" aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "None"}</span></summary>
+<form class="swap" method="post" action="${personUrl(person.slug)}/list">${LISTS.map((list) => row(list.tag, list.letter, `${list.letter} list`, list.meaning))}${row("", "–", "No list", "Not on a list.")}
+<p class="s">Losing touch reminds you about the A list after ${LIMITS.alist!} days and the B list after ${LIMITS.blist!}.</p></form></details>`;
 }
 
 const NOTES_SHOWN = 5;
 
+/** About three lines on a phone. Anything longer is cut there, and opens in place with a tap. */
+const LONG_NOTE = 120;
+
 function notesPanel(person: Person): Html {
-  const note = (text: string) => html`<li>${text}</li>`;
+  // New notes go first, so counting from the last one keeps the same note open when one is added.
+  const note = (text: string, i: number) => text.length <= LONG_NOTE ? html`<li>${text}</li>`
+    : html`<li><details id="note-${person.notes.length - i}"><summary><span>${text}</span></summary></details></li>`;
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
   return html`<section class="panel notes"><h2>Notes</h2>
 <form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
-${more.length > 0 && html`<details class="more"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
+${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map((text, i) => note(text, i + NOTES_SHOWN))}</ul></details>`}</section>`;
 }
 
-const sentence = (words: string[]) => {
-  const text = words.map((word) => word.replace(/-/g, " ")).join(", ");
-  return text && text[0]!.toUpperCase() + text.slice(1);
-};
+const TRAITS_SHOWN = 8;
+/** Enough to suggest as you type, most common first. */
+const MAX_SUGGESTED = 300;
+const traitUrl = (trait: Trait, name: string) => `/${trait}/${encodeURIComponent(traitKey(name))}`;
+
+/** A person's skills or interests. One that someone else has too is a link to everyone with it. */
+function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
+  const { title, one } = TRAITS[trait];
+  const names = person[trait].filter(traitKey);
+  const all = countTraits([...notes.people.values()].filter((p) => p.slug !== person.slug && !hasDied(p)), trait);
+  const mine = new Set(names.map(traitKey));
+  const suggested = [...all].filter(([key]) => !mine.has(key)).sort((a, b) => b[1].count - a[1].count).slice(0, MAX_SUGGESTED);
+  // One or two left over aren't worth a tap.
+  const long = names.length > TRAITS_SHOWN + 2;
+  const add = `Add ${trait === "skills" ? "a" : "an"} ${one}`;
+  return html`<section class="panel traits"><h2>${title}</h2>
+<ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}
+<li class="new"><details class="plus" id="add-${trait}"><summary aria-label="${add}">+ Add</summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${add}" placeholder="${add}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
+<div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details></li></ul>
+${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
+}
 
 function dayText(date: string): string {
   const on = monthDay(date);
@@ -212,7 +298,9 @@ function dayText(date: string): string {
 }
 
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, look: Look = "auto"): string {
+  const cities = new Set([...notes.people.values()].map((p) => slugOf(p.city)).filter(Boolean));
   const from = personUrl(person.slug);
+  const company = employer(person);
   const followUps = showing(notes, today).filter((f) => f.person === person.slug);
   const next = followUps.find((f) => !f.done);
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
@@ -226,8 +314,6 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const facts: [string, string][] = [
     ["Last talked", person.lastContact ? agoText(person.lastContact, today) : "No record"],
     ["Next step", next ? dueText(next.due, today) : "Nothing due"],
-    ["Good at", sentence(person.skills.slice(0, 3))],
-    ["Likes", sentence(person.interests.slice(0, 3))],
   ];
   const contact: [string, Part][] = [
     ["Phone", dial ? html`<a class="link" href="tel:${dial}">${person.phone}</a>` : person.phone],
@@ -239,21 +325,23 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
-  return page(person.name, look, html`<a class="back" href="/">Back to Today</a>
-<header class="who">${face(person.name)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
+  return page(person.name, look, html`${topLine(person.name, look, from)}
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
-<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
-${listPanel(person)}
+<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>
+${traitPanel("skills", person, notes)}
+${traitPanel("interests", person, notes)}
+${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
 ${notesPanel(person)}
 ${lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
 ${followUps.length > 0 && html`<section class="panel"><h2>Follow-ups</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
 ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links.map((link) => {
-    const inside = html`${face(link.name)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
+    const inside = html`${face(link.name, link.slug ? notes.people.get(link.slug) : undefined)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
-${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((p) => html`<li><div class="row"><span><span class="t">${p.title}</span><span class="s">${p.where}</span></span><span class="tag">${p.when}</span></div></li>`)}</ul></section>`}
+${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((position) => positionRow(position, cities))}</ul></section>`}
 ${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
 }
@@ -264,7 +352,7 @@ export function followUpPage(person: Person, today: string, look: Look = "auto",
   const url = personUrl(person.slug);
   const choices: [string, string][] = [["Tomorrow", addDays(today, 1)], ["Next week", addDays(today, 7)], ["Next month", addDays(today, 30)]];
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
-  return page(`Follow up with ${person.name}`, look, html`<a class="back" href="${url}">Back to ${person.first}</a>
+  return page(`Follow up with ${person.name}`, look, html`${topLine("Follow up", look, `${url}/follow-up`, { pass: true, parent: person })}
 <h1>Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
@@ -272,8 +360,108 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
 <button class="save">Save follow-up</button>
-</form>`);
+</form>`, false);
+}
+
+/** The whole row opens the company, except a city that someone in your notes lives in, which opens that city. */
+function positionRow({ title, where, when, company }: Position, cities: Set<string>): Html {
+  const named = !company ? "" : where.startsWith(company.name) ? company.name : where;
+  const places = where.slice(named.length).split(", ").map((place, i) =>
+    [i > 0 && ", ", cities.has(slugOf(place)) ? html`<a class="company" href="${cityUrl(place)}">${place}</a>` : place]);
+  return html`<li><div class="row"><span><span class="t">${title}</span><span class="s">${company && html`<a class="company whole" href="${companyUrl(company)}">${named}</a>`}${places}</span></span><span class="tag">${when}</span></div></li>`;
+}
+
+const everyone = (notes: Notes): Person[] => {
+  const byName = new Intl.Collator("en");
+  return [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name));
+};
+const personRow = (person: Person, about: (string | undefined)[]): Html =>
+  html`<li><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about.filter(Boolean).join(", ")}</span></span></a></li>`;
+const peoplePanel = (heading: string, people: Html[], none: string): Html =>
+  html`<section class="panel"><h2 class="between">${heading}<span class="tag">${people.length}</span></h2>${people.length ? html`<ul>${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
+
+/** Who you know at a company: those there now, then those who have left. */
+export function companyPage(slug: string, notes: Notes, look: Look = "auto"): string | undefined {
+  let company: Company | undefined;
+  const now: Html[] = [], before: Html[] = [];
+  for (const person of everyone(notes)) {
+    const held = person.positions.filter((p) => p.company?.slug === slug);
+    const shown = held.findLast((p) => p.current) ?? held.at(-1);
+    if (!shown) continue;
+    company ??= shown.company;
+    (shown.current && !hasDied(person) ? now : before).push(personRow(person, [shown.title, shown.when]));
+  }
+  if (!company) return undefined;
+  return page(company.name, look, html`${topLine(company.name, look, companyUrl(company))}
+<h1>${company.name}</h1>
+<div class="columns">${peoplePanel("People", now, "Nobody you know is there now.")}${peoplePanel("Alumni", before, "Nobody you know has left.")}</div>`);
+}
+
+/** Who you know in a city, going by the `city` in their note. */
+export function cityPage(slug: string, notes: Notes, look: Look = "auto"): string | undefined {
+  const named = slug ? everyone(notes).filter((person) => slugOf(person.city) === slug) : [];
+  const city = named[0]?.city;
+  if (!city) return undefined;
+  const people = named.filter((person) => !hasDied(person)).map((person) => personRow(person, [person.title, employer(person)?.name]));
+  return page(city, look, html`${topLine(city, look, cityUrl(city))}
+<h1>${city}</h1>
+${peoplePanel("People", people, "Nobody you know is there now.")}`);
+}
+
+/** Everyone living who has one skill or interest. */
+export function traitPage(trait: Trait, name: string, notes: Notes, look: Look = "auto"): string | undefined {
+  const key = traitKey(name);
+  const people = key ? everyone(notes).filter((person) => !hasDied(person) && person[trait].some((has) => traitKey(has) === key)) : [];
+  if (!people.length) return undefined;
+  const title = traitWords(people[0]![trait].find((has) => traitKey(has) === key)!);
+  return page(title, look, html`${topLine(title, look, traitUrl(trait, name))}
+<div><h1>${title}</h1><p class="s">${TRAITS[trait].title}</p></div>
+${peoplePanel("People", people.map((person) => personRow(person, [person.title, employer(person)?.name])), "")}`);
+}
+
+/** The people with one tag: a list, or friends or family. */
+export function listPage(tag: string, notes: Notes, look: Look = "auto"): string | undefined {
+  const list = LISTS.find((list) => list.tag === tag);
+  const title = list ? `${list.letter} list` : Object.hasOwn(TAGS, tag) ? TAGS[tag] : undefined;
+  if (!title) return undefined;
+  const people = everyone(notes).filter((person) => person.tags.includes(tag) && !hasDied(person))
+    .map((person) => personRow(person, [person.title, employer(person)?.name]));
+  return page(title, look, html`${topLine(title, look, `/list/${tag}`)}
+<div><h1>${title}</h1>${list && html`<p class="s">${list.meaning}</p>`}</div>
+${peoplePanel("People", people, "Nobody yet.")}`);
+}
+
+/** One kind of date for everyone, the next to come first, a year ahead. */
+export function datesPage(kind: string, notes: Notes, today: string, look: Look = "auto"): string | undefined {
+  if (!Object.hasOwn(DATES, kind)) return undefined;
+  const title = DATES[kind as Kind];
+  const rows = occasions(notes.people.values(), today, 366).flatMap((day, n) => day.flatMap((occasion) => {
+    const { person } = occasion;
+    if (occasion.kind !== kind) return [];
+    // The page's title already says which kind it is.
+    const detail = occasionText(occasion).split(", ")[1] ?? "";
+    return html`<li><a class="row" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${detail && detail[0]!.toUpperCase() + detail.slice(1)}</span></span><span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
+  }));
+  return page(title, look, html`${topLine(title, look, `/dates/${kind}`)}
+<h1>${title}</h1>
+<section class="panel">${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}</section>`);
+}
+
+export const browsePage = (look: Look = "auto"): string =>
+  page("Lists and dates", look, html`${topLine("Lists and dates", look, "/browse")}<h1>Lists and dates</h1>${BROWSE}`, false);
+
+/** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
+export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {
+  const people = everyone(notes).map((person) => {
+    const about = [person.title, employer(person)?.name, person.city].filter(Boolean).join(", ");
+    const name = fold([...new Set([person.name, ...person.aliases])].join(" ")), more = fold(about);
+    return { person, about, name, more, match: rank(name, more, fold(typed)) };
+  }).sort((a, b) => a.match - b.match);
+  return page("People", look, html`${topLine("People", look, "/people")}
+<h1>People</h1>
+${searchBox(typed)}
+<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
 }
 
 export const notFoundPage = (look: Look = "auto"): string =>
-  page("Not found", look, html`<a class="back" href="/">Back to Today</a><h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);
+  page("Not found", look, html`${topLine("Not found", look, "/", { pass: true })}<h1>There is no note for that</h1><p>It may have been renamed or moved.</p>`);

@@ -8,9 +8,11 @@ It is a small, fast companion to a folder of Markdown notes about people, such a
 
 - **Today:** the follow-ups you owe, and the people you haven't talked to in a while, and birthdays, anniversaries and death days on their day.
 - **Person page:** what to know before a call, readable in ten seconds.
+- **Find someone:** swipe in from the right and type part of a name, job, employer or city.
+- **Browse:** swipe in from the left for your lists, and the birthdays, anniversaries and death days to come.
 - **Follow-ups:** something to do for someone, with a due date. HAL saves these as Markdown too.
 
-Search by skill, employer or city comes second.
+Search by skill comes second.
 
 ## What it leaves out
 
@@ -33,7 +35,7 @@ Search by skill, employer or city comes second.
 3. Read a real notes folder on your own computer
 4. Follow-ups saved as Markdown
 5. Two-week trial: carry on only if it gets used on at least 10 of the 14 days
-6. Search
+6. Search by skill
 
 ## Docs
 

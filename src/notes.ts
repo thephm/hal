@@ -7,13 +7,19 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseDocument } from "yaml";
 import { isDate } from "./dates.ts";
+import { slugOf } from "./find.ts";
+import { isImage, pictureIn, Pictures } from "./pictures.ts";
 
 export interface Link { name: string; slug?: string; role: string; closeness?: number }
-export interface Position { title: string; where: string; when: string }
+export interface Company { name: string; slug: string }
+/** `where` starts with the company's name, and may go on to a department or a city. */
+export interface Position { title: string; where: string; when: string; current: boolean; company?: Company }
 export interface Person {
   slug: string;
   /** The note this was read from. */
   path: string;
+  /** The image the note links to, then the file it turned out to be. */
+  picture: string;
   name: string;
   first: string;
   tags: string[];
@@ -35,6 +41,8 @@ export interface Person {
   /** Days that may pass between conversations, from `keep_in_touch`. */
   keepInTouch?: number;
   lastContact?: string;
+  /** Losing touch leaves them out before this day; empty when it never was put off. */
+  snoozedUntil: string;
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
@@ -57,7 +65,7 @@ export function parseNote(text: string): { fields: Fields; body: string } {
 
 const one = (value: unknown): string =>
   typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-const many = (value: unknown): string[] =>
+export const many = (value: unknown): string[] =>
   (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value]).map(one).filter(Boolean);
 
 /** Markdown to plain text: links become their words; tags and embeds go. */
@@ -99,12 +107,24 @@ function parseLink(line: string): Link | undefined {
 }
 
 function parsePosition(line: string): Position {
+  // The first [[link]] is the company; whatever comes before it is the title, commas and all.
+  const link = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]+)?\]\]/.exec(line);
+  const lead = link ? plain(line.slice(0, link.index)).replace(/(?:\s+(?:at|for|from|with))?[,\s]*$/i, "") : "";
   // Commas inside [[ ]] belong to the name.
-  const parts = line.split(/,(?![^[]*\]\])/).map(plain).filter(Boolean);
+  const parts = (link ? line.slice(link.index) : line).split(/,(?![^[]*\]\])/).map(plain).filter(Boolean);
+  const title = link ? lead || parts[0]! : parts.shift() ?? "";
   const last = parts.at(-1) ?? "";
-  const when = parts.length > 1 && /\d{4}/.test(last) ? parts.pop()! : "";
-  return { title: parts[0] ?? "", where: parts.slice(1).join(", "), when };
+  const when = /\d{4}/.test(last) && (parts.length > 1 || !link) ? parts.pop()! : "";
+  const current = hashtags(line).includes("current") || /\bto (?:now|present)$/i.test(when);
+  return {
+    title, where: parts.join(", "), current,
+    // "2018-09 to #current" and "2018-09 #current" both lose the tag above.
+    when: current ? when.replace(/^(\d[\d-]*)(?: to)?$/, "$1 to now") : when,
+    ...(link && { company: companyOf(basename(link[1]!.trim())) }),
+  };
 }
+
+const companyOf = (name: string): Company => ({ name, slug: slugOf(name) });
 
 export function parsePerson(text: string, fileName: string): Person | undefined {
   const { fields, body } = parseNote(text);
@@ -116,12 +136,13 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
   const lastContact = one(fields.last_contact);
   return {
     path: fileName,
+    picture: pictureIn(body),
     slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
     name,
     first: one(fields.first_name) || name.split(" ")[0]!,
     tags,
     title: one(fields.title),
-    city: one(fields.city),
+    city: plain(one(fields.city)),
     phone: one(fields.mobile) || one(fields.phone),
     email: one(fields.email),
     birthday: one(fields.birthday),
@@ -134,6 +155,7 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     lifeEvents: bullets(body, "life events").map(plain).filter(Boolean),
     links: bullets(body, "people").flatMap((line) => parseLink(line) ?? []),
     positions: bullets(body, "positions").map(parsePosition).filter((p) => p.title),
+    snoozedUntil: isDate(one(fields.snoozed_until)) ? one(fields.snoozed_until) : "",
     ...(keepInTouch > 0 && { keepInTouch }),
     ...(isDate(lastContact) && { lastContact }),
   };
@@ -198,10 +220,21 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
   const entries = await list(peopleFolder);
   if (!entries.length) throw new Error(`No people found in ${peopleFolder}`);
   const found: Person[] = [];
+  const pictures = new Pictures();
+  const addPictures = async (path: string, files?: Awaited<ReturnType<typeof list>>): Promise<void> => {
+    for (const file of files ?? await list(path)) {
+      if (file.isFile() && isImage(file.name)) pictures.add(join(path, file.name));
+      else if (file.isDirectory() && file.name.toLowerCase() === "media") await addPictures(join(path, file.name));
+    }
+  };
+  await addPictures(peopleFolder, entries);
+  await addPictures(join(folder, "Attachments"));
 
-  await each(entries.filter((entry) => entry.isDirectory()), async (entry) => {
+  await each(entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase() !== "media"), async (entry) => {
     const path = join(peopleFolder, entry.name);
-    const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name);
+    const inside = await list(path);
+    await addPictures(path, inside);
+    const files = inside.filter((file) => file.isFile() && file.name.endsWith(".md")).map((file) => file.name);
     const newest = files
       .filter((file) => { const date = CONVERSATION.exec(file)?.[1]; return date && isDate(date) && date <= today; })
       .sort().at(-1);
@@ -235,9 +268,26 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
     }
   }
   for (const person of notes.people.values()) {
+    person.picture = pictures.find(person.path, person.picture, person.slug) ?? "";
     for (const link of person.links) {
       const slug = byName.get(link.name.toLowerCase());
       if (slug) link.slug = slug;
+    }
+  }
+
+  // A name that isn't linked counts as a company once some other note links to it, and a linked person never does.
+  const companies = new Map<string, Company>();
+  for (const { positions } of notes.people.values()) {
+    for (const position of positions) {
+      if (!position.company) continue;
+      if (byName.has(position.company.name.toLowerCase())) delete position.company;
+      else if (!companies.has(position.company.slug)) companies.set(position.company.slug, position.company);
+    }
+  }
+  for (const { positions } of notes.people.values()) {
+    for (const position of positions) {
+      const known = companies.get(position.company?.slug ?? companyOf(position.where.split(",")[0]!).slug);
+      if (known) position.company = known;
     }
   }
 

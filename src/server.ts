@@ -6,13 +6,16 @@ import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { isDate, localToday } from "./dates.ts";
+import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
-import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList } from "./write.ts";
+import { addFollowUp, addItems, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze, setTalked } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { DAYS_AHEAD, type Draft, followUpPage, notFoundPage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage, traitPage } from "./pages.ts";
+import { smallPicture } from "./pictures.ts";
+import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
+import { isTrait, MAX_TRAIT, newTraits, type Trait } from "./traits.ts";
 
 const REREAD_AFTER = 60_000;
 const require = createRequire(import.meta.url);
@@ -20,7 +23,7 @@ const FONTS = new Map(["400", "500", "600"].map((weight) =>
   [`/fonts/${weight}.woff2`, readFileSync(require.resolve(`@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-${weight}-normal.woff2`))]));
 
 const HEADERS = {
-  "Content-Security-Policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
+  "Content-Security-Policy": `default-src 'none'; script-src '${SCRIPT_HASH}'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
   // Not "no-referrer": that would also blank the Origin header that sameOrigin needs.
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
@@ -99,7 +102,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
     const look = lookFrom(request.headers.cookie);
-    const from = /^\/(?:\?day=\d{1,2}|person\/[\w%.~!'()*-]+)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const from = /^\/(?:\?day=\d{1,2}|people|browse|(?:company|city|list|dates|skills|interests)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
 
     if (path === "/look") {
       const chosen = field("look");
@@ -139,6 +142,26 @@ export async function createApp(folder: string, today: () => string = localToday
       return goTo(`/person/${encodeURIComponent(moving.slug)}`);
     }
 
+    const ignored = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
+    const leaving = ignored ? notes.people.get(safeDecode(ignored)) : undefined;
+    if (leaving) {
+      const choice = field("for");
+      const list = isList(choice) ? choice : undefined;
+      if (!list && !["talked", "week", "month", ""].includes(choice)) return send(request, response, 404, notFoundPage(look));
+      const talked = choice === "talked" ? today() : undefined;
+      const until = choice && !talked && addDays(today(), choice === "week" ? 7 : 30);
+      await change(async () => {
+        await (list ? setList(leaving.path, list) : talked ? setTalked(leaving.path, talked) : setSnooze(leaving.path, until || undefined));
+        const person = notes.people.get(leaving.slug);
+        if (person && list) person.tags = [...person.tags.filter((tag) => !isList(tag)), list];
+        else if (person) {
+          person.snoozedUntil = until || "";
+          if (talked) person.lastContact = talked;
+        }
+      });
+      return goTo(from);
+    }
+
     const noted = /^\/person\/([^/]+)\/notes$/.exec(path)?.[1];
     const about = noted ? notes.people.get(safeDecode(noted)) : undefined;
     if (about) {
@@ -155,6 +178,22 @@ export async function createApp(folder: string, today: () => string = localToday
         });
       }
       return goTo(`/person/${encodeURIComponent(about.slug)}`);
+    }
+
+    const [, learner, group] = /^\/person\/([^/]+)\/(skills|interests)$/.exec(path) ?? [];
+    const learning = learner ? notes.people.get(safeDecode(learner)) : undefined;
+    if (learning) {
+      const trait = group as Trait;
+      const typed = field("name");
+      if (typed.length > MAX_TRAIT) return void response.writeHead(413, HEADERS).end();
+      await change(async () => {
+        const person = notes.people.get(learning.slug);
+        const added = person ? newTraits(typed, person, trait, notes) : [];
+        if (!person || !added.length) return;
+        await addItems(person.path, trait, added);
+        person[trait] = [...person[trait], ...added];
+      });
+      return goTo(`/person/${encodeURIComponent(learning.slug)}`);
     }
 
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
@@ -180,6 +219,30 @@ export async function createApp(folder: string, today: () => string = localToday
       const day = Number(new URLSearchParams(query).get("day"));
       const valid = Number.isInteger(day) && day > 0 && day < DAYS_AHEAD;
       return send(request, response, 200, todayPage(notes, today(), valid ? day : undefined, look));
+    }
+    if (path === "/people") return send(request, response, 200, peoplePage(notes, new URLSearchParams(query).get("q")?.slice(0, 100), look));
+    const pictured = /^\/person\/([^/]+)\/picture$/.exec(path)?.[1];
+    if (pictured) {
+      const file = notes.people.get(safeDecode(pictured))?.picture;
+      const image = file && await smallPicture(file).catch(() => undefined);
+      if (!image) return void response.writeHead(404, HEADERS).end();
+      return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
+    }
+    if (path === "/browse") return send(request, response, 200, browsePage(look));
+    const [, group, encoded = ""] = /^\/(company|city|list|dates|skills|interests)\/([^/]+)$/.exec(path) ?? [];
+    if (group) {
+      const name = safeDecode(encoded);
+      const found = group === "city" ? cityPage(name, notes, look)
+        : isTrait(group) ? traitPage(group, name, notes, look)
+        : group === "list" ? listPage(name, notes, look)
+        : group === "dates" ? datesPage(name, notes, today(), look)
+        : companyPage(name, notes, look);
+      return send(request, response, found ? 200 : 404, found ?? notFoundPage(look));
+    }
+    const ignoring = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];
+    if (ignoring) {
+      const who = losingTouch(notes.people.values(), today()).find(({ person }) => person.slug === safeDecode(ignoring));
+      return who ? send(request, response, 200, ignorePage(who, notes, look)) : send(request, response, 404, notFoundPage(look));
     }
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
