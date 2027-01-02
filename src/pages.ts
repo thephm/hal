@@ -9,10 +9,12 @@ import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { type Accent, ACCENTS, EDITORS, type Part as Shown, PARTS, PLAIN, type View } from "./settings.ts";
+import { FORMATS, PRIVATE, SHARE_SCRIPT, shareable } from "./share.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
 import { TRAIL_SCRIPT } from "./trail.ts";
 import { countTraits, MAX_TRAIT, type Trait, traitKey, TRAITS, traitWords } from "./traits.ts";
+import { currentJob, employer, retiredFrom, workText } from "./work.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
@@ -84,6 +86,7 @@ addEventListener("submit", async (e) => {
 const SCRIPTS = `${SCRIPT}
 ${FIND_SCRIPT}
 ${SHEET_SCRIPT}
+${SHARE_SCRIPT}
 ${LAYER_SCRIPT}
 ${TRAIL_SCRIPT}`;
 /** Lets the browser run those scripts and no others. */
@@ -152,16 +155,6 @@ function page(title: string, { look, accent }: View, body: Html, panels: Part = 
 
 const companyUrl = (company: Company) => `/company/${encodeURIComponent(company.slug)}`;
 const cityUrl = (city: string) => `/city/${encodeURIComponent(slugOf(city))}`;
-const currentJob = (person: Person) => person.positions.findLast((p) => p.current && p.company) ?? person.positions.findLast((p) => p.current);
-const employer = (person: Person): Company | undefined => currentJob(person)?.company;
-/** The job someone retired from: the one marked #retired, or the last one for a person tagged `retired`. Anyone working again isn't retired. */
-const retiredFrom = (person: Person): Partial<Position> | undefined => currentJob(person) ? undefined
-  : person.positions.findLast((p) => p.retired) ?? (person.tags.includes("retired") ? person.positions.findLast((p) => p.company) ?? {} : undefined);
-/** "Monolith Telecom", or "retired, Monolith Telecom". It says "retired from" only when that position is marked #retired. */
-const workText = (person: Person): string | undefined => {
-  const retired = retiredFrom(person), place = retired?.company?.name ?? retired?.where;
-  return retired ? `retired${place ? `${retired.retired ? " from" : ","} ${place}` : ""}` : employer(person)?.name;
-};
 const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 
 /** Their picture, over initials that show when there is none or it won't load. */
@@ -224,8 +217,8 @@ const lookToggle = (look: Look, from: string): Html =>
 /** The first line of every page but Today: the way back, and the look button. */
 const HOME = html`<li><a href="/">Home</a></li>`;
 /** The trail to this page, and the look button. `pass` is for a page that the trail should leave out, such as a form. */
-const topLine = (here: string, view: View, from: string, { pass = false, parent }: { pass?: boolean; parent?: Person } = {}): Html =>
-  html`<div class="top" ${pass && html`data-pass`}>${MENU_BUTTON}<nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(view.look, from)}</div>`;
+const topLine = (here: string, view: View, from: string, { pass = false, parent, tool }: { pass?: boolean; parent?: Person; tool?: Html } = {}): Html =>
+  html`<div class="top" ${pass && html`data-pass`}>${MENU_BUTTON}<nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${tool}${lookToggle(view.look, from)}</div>`;
 
 /** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
 function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
@@ -353,6 +346,20 @@ function dayText(date: string): string {
   return on ? format(`2000-${on.day}`, { month: "long", day: "numeric" }) : "";
 }
 
+const SHARE_ICON = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 2.8a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M6 9.3a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M17.5 15.8a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 1 0 0-5.4M8.5 10.7l6.6-3.8M8.5 13.3l6.6 3.8"/></svg>`;
+
+/** Pick what to include and which kind of file. Nothing leaves HAL until the file is downloaded or shared from here. */
+export function sharePage(person: Person, view: View = PLAIN): string {
+  const url = personUrl(person.slug);
+  return page(`Share ${person.name}`, view, html`${topLine("Share", view, `${url}/share`, { pass: true, parent: person })}
+<h1 class="short">Share ${person.first}</h1>
+<form class="panel stack sharing" action="${url}/share/file">
+<fieldset><legend>Format</legend><div class="chips two">${Object.entries(FORMATS).map(([id, { name }]) => html`<label class="chip"><input type="radio" name="as" value="${id}" autocomplete="off" ${id === "vcf" && html`checked`}>${name}</label>`)}</div></fieldset>
+<fieldset><legend>Include</legend><ul>${shareable(person).map(({ id, name, sample }) => html`<li><label class="row"><span class="grow"><span class="t">${name}</span><span class="s">${sample}</span></span><input type="checkbox" name="with" value="${id}" autocomplete="off" ${!PRIVATE.has(id) && html`checked`}></label></li>`)}</ul></fieldset>
+<div class="end"><a class="drop" href="${url}">Cancel</a><button type="button" class="drop" data-share hidden>Share</button><button class="save">Download</button></div>
+</form>`, MENU);
+}
+
 /** `opens` is the link that opens the note in Obsidian, or "app" for this computer's own .md app. */
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, view: View = PLAIN, opens = ""): string {
   const shows = (part: Shown) => !view.hidden.has(part);
@@ -383,7 +390,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const known = (pairs: [string, Part][]) => pairs.filter(([, value]) => value);
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
-  return page(person.name, view, html`${topLine(person.name, view, from)}
+  return page(person.name, view, html`${topLine(person.name, view, from, { tool: html`<a class="bars share" href="${from}/share" aria-label="Share ${person.name}">${SHARE_ICON}</a>` })}
 <header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && (retired.retired ? "retired from " : "retired, ")}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
 ${shows("facts") && html`<div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>`}

@@ -11,7 +11,8 @@ import { isList } from "./lists.ts";
 import { isLook, lookCookie } from "./look.ts";
 import { addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setFollowUp, setList, setSnooze, setTalked, setUndone } from "./write.ts";
 import { followUpKey, followUpsOf, type Notes, plain,  readLastConversation, readNotes, rereadFollowUps } from "./notes.ts";
-import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, waitingKey, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
+import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, waitingKey, ignorePage, listPage, notFoundPage, peoplePage, personPage, sharePage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
+import { fileName, isFormat, shareFile } from "./share.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
@@ -39,6 +40,10 @@ function knownHost(host = ""): boolean {
 
 /** Whether the browser is on the computer that runs HAL. */
 const isHere = (request: IncomingMessage): boolean => /^(::1|(::ffff:)?127\..*)$/.test(request.socket.remoteAddress ?? "");
+
+/** Names can hold any letter, but a header can't, so the real one is sent encoded beside a plain stand-in. */
+const attachment = (name: string): string =>
+  `attachment; filename="${name.replace(/[^ -~]|["\\%]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
 
 /** Only HAL's own pages may change anything, never a form on some other website. */
 function sameOrigin(request: IncomingMessage): boolean {
@@ -274,6 +279,15 @@ export async function createApp(folder: string, today: () => string = localToday
       const image = file && await smallPicture(file).catch(() => undefined);
       if (!image) return void response.writeHead(404, HEADERS).end();
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
+    }
+    const [, sharing = "", file] = /^\/person\/([^/]+)\/share(\/file)?$/.exec(path) ?? [];
+    const shared = notes.people.get(safeDecode(sharing));
+    if (shared && !file) return send(request, response, 200, sharePage(shared, view));
+    if (shared) {
+      const wanted = new URLSearchParams(query), as = wanted.get("as") ?? "";
+      if (!isFormat(as)) return send(request, response, 404, notFoundPage(view));
+      const { type, data } = await shareFile(shared, as, new Set(wanted.getAll("with")));
+      return void response.writeHead(200, { ...HEADERS, "Content-Type": type, "Content-Disposition": attachment(fileName(shared, as)), "Cache-Control": "no-store" }).end(data);
     }
     if (path === "/settings") return send(request, response, 200, settingsPage(view));
     if (path === "/browse") return send(request, response, 200, browsePage(view));

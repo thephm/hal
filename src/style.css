@@ -250,6 +250,11 @@ summary::-webkit-details-marker{display:none}
 .options li:has(.remove){display:flex}
 .options li>.remove{flex:none;width:48px;justify-content:center;padding:0;margin-right:-6px;color:var(--soft)}
 .options .remove svg{width:20px;height:20px}
+.top .share{margin:0 -14px 0 0}
+.chips.two{grid-template-columns:1fr 1fr}
+.sharing .row{cursor:pointer}
+.sharing .row .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sharing .row input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fill)}
 /* A tall target that leaves the heading where it was. */
 .open{display:block;padding:12px 0;margin:-12px 0;font-weight:500;color:var(--accent)}
 .notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}

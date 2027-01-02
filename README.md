@@ -11,6 +11,7 @@ It is a small, fast companion to a folder of Markdown notes about people, such a
 - **Find someone:** swipe in from the right and type part of a name, job, employer or city.
 - **Browse:** tap the three lines at the top, or swipe in from the left, for your lists, and the birthdays, anniversaries and death days to come.
 - **Follow-ups:** the one next step for someone, with a date, kept in their note.
+- **Share:** a person as a contact card (VCF), text, Markdown or PDF, with only the parts you tick.
 
 Search by skill comes second.
 

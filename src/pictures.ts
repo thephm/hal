@@ -44,6 +44,10 @@ export class Pictures {
   }
 }
 
+/** A bigger copy to send to someone. Every address book and PDF reader can show a JPEG. */
+export const sharedPicture = (path: string): Promise<Buffer> =>
+  sharp(path).rotate().resize(480, 480, { position: "attention" }).flatten({ background: "#fff" }).jpeg({ quality: 82 }).toBuffer();
+
 const SIZE = 228; // The biggest place a picture shows is 76 points wide, on a screen with three dots to the point.
 const small = new Map<string, { made: number; image: Promise<Buffer> }>();
 

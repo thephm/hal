@@ -15,6 +15,7 @@ import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
 import { obsidianUrl, vaultOf } from "../src/editor.ts";
 import { createApp } from "../src/server.ts";
+import { fileName, shareable, shareFile } from "../src/share.ts";
 import { pictureIn } from "../src/pictures.ts";
 import { demotion, losingTouch } from "../src/touch.ts";
 import { type Spot, trailTo } from "../src/trail.ts";
@@ -780,4 +781,68 @@ test("a note opens in Obsidian, or in this computer's own app", async () => {
   assert.deepEqual([...away.searchParams], [["vault", vault.slice(tmpdir().length + 1)], ["file", "People/a b/Zoë #1"]]);
   assert.equal(obsidianUrl(path, undefined, false), "");
   await rm(vault, { recursive: true });
+});
+
+test("sharing a person sends only what was ticked", async () => {
+  const url = "/person/fiona-obrien", file = (as: string, ...ids: string[]) => get(`${url}/share/file?as=${as}${ids.map((id) => `&with=${id}`).join("")}`);
+  const form = (await get(`${url}/share`)).body;
+  assert.match((await get(url)).body, /href="\/person\/fiona-obrien\/share"/);
+  assert.match(form, /value="vcf" autocomplete="off" checked/);
+  assert.equal(form.match(/type="radio"[^>]* checked/g)?.length, 1);
+  assert.match(form, /value="phone" autocomplete="off" checked/);
+  assert.match(form, /value="notes" autocomplete="off" >/);
+  assert.match(form, /value="followups" autocomplete="off" >/);
+
+  const bare = await file("txt");
+  assert.equal(bare.body, "Fiona O'Brien\n");
+  assert.match(String(bare.headers["content-disposition"]), /^attachment; filename="Fiona O'Brien.txt"; filename\*=UTF-8''Fiona%20O%27Brien.txt$/);
+  assert.equal(bare.headers["cache-control"], "no-store");
+
+  const text = (await file("txt", "phone", "skills", "nonsense")).body;
+  assert.match(text, /^Fiona O'Brien\nPhone: .+\n\nSkills\n- /);
+  assert.doesNotMatch(text, /Notes|Follow-ups|Email|Job/);
+  assert.match((await file("md", "email", "notes")).body, /^# Fiona O'Brien\n\n- \*\*Email:\*\* \S+@\S+\n\n## Notes\n\n- /);
+
+  const card = (await file("vcf", "picture", "job", "email", "birthday", "interests")).body;
+  assert.match(card, /^BEGIN:VCARD\r\nVERSION:3.0\r\nN:O'Brien;Fiona;;;\r\nFN:Fiona O'Brien\r\n/);
+  assert.match(card, /\r\nEMAIL;TYPE=INTERNET:\S+\r\n/);
+  assert.match(card, /\r\nPHOTO;ENCODING=b;TYPE=JPEG:\/9j\//);
+  assert.match(card, /END:VCARD\r\n$/);
+  assert.doesNotMatch(card, /TEL|Notes/);
+  assert.ok(card.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+
+  assert.match((await file("pdf", "picture", "phone", "notes")).body, /^%PDF-/);
+  assert.equal((await file("exe")).status, 404);
+  assert.equal((await get("/person/nobody/share")).status, 404);
+});
+
+test("odd names and letters survive in a shared file", async () => {
+  const person = parsePerson(`---
+tags: [person]
+first_name: Zoë
+last_name: Łukasz-Nguyễn
+title: "Director; R&D, Europe"
+birthday: 03-09
+followup_title: Lunch
+followup_date: 2027-02-01
+---
+# Zoë
+## Notes
+- [x] 2026-12-31: Book coffee
+- ${"Długa notatka żółć ".repeat(12)}
+- Met 日本 👍
+`, "Zoë: a/b.md")!;
+  const all = new Set(shareable(person).map(({ id }) => id));
+  const card = String((await shareFile(person, "vcf", all)).data);
+  assert.ok(card.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+  const whole = card.replace(/\r\n /g, "");
+  assert.match(whole, /\r\nN:Łukasz-Nguyễn;Zoë;;;\r\n/);
+  assert.match(whole, /\r\nTITLE:Director\\; R&D\\, Europe\r\n/);
+  assert.match(whole, /\r\nBDAY:--03-09\r\n/);
+  assert.match(whole, /Met 日本 👍/);
+  const notes = String((await shareFile(person, "txt", new Set(["notes"]))).data);
+  assert.doesNotMatch(notes, /Book coffee|Lunch/);
+  assert.match(String((await shareFile(person, "txt", new Set(["followups"]))).data), /- Lunch, due .*\n- Book coffee, done /);
+  assert.equal(fileName({ ...person, name: "A/B: C?" }, "pdf"), "A B C.pdf");
+  assert.match((await shareFile(person, "pdf", all)).data.toString("latin1"), /^%PDF-/);
 });
