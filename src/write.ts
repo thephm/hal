@@ -1,7 +1,7 @@
-// The only code that writes to the notes folder: the files in Follow-ups, and in a
-// person's note the list tag, `snoozed_until`, `last_contact`, added or removed `skills` and `interests`, and new lines under "## Notes".
+// The only code that writes to the notes folder. In a person's note it changes the list tag, the next step
+// (`followup_title`, `followup_date`, `followup_done`), `snoozed_until`, `last_contact`, added or removed `skills` and `interests`, and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { isList } from "./lists.ts";
@@ -11,39 +11,34 @@ import { type Trait, traitKey } from "./traits.ts";
 export const MAX_TITLE = 200;
 export const MAX_NOTE = 1000;
 
-/** A file name that Windows, Android and Obsidian links all accept. */
-export function fileNameFor(due: string, title: string): string {
-  const words = title.replace(/[\\/:*?"<>|#^[\]\p{C}]/gu, " ").replace(/\s+/g, " ").trim();
-  const short = [...words].slice(0, 80).join("").replace(/[. ]+$/, "");
-  return `${due} ${short}`.trim();
-}
+type Line = "snoozed_until" | "last_contact" | "followup_title" | "followup_date" | "followup_done";
 
-export async function addFollowUp(folder: string, person: string, title: string, due: string): Promise<void> {
-  const target = join(folder, "Follow-ups");
-  await mkdir(target, { recursive: true });
-  const text = `---\n${stringify({ tags: ["follow-up"], people: [person], due })}---\n\n# ${title}\n`;
-  const name = fileNameFor(due, title);
-  for (let n = 1; ; n++) {
-    try {
-      // "wx" fails rather than replace a note that is already there.
-      return await writeFile(join(target, `${name}${n > 1 ? ` ${n}` : ""}.md`), text, { flag: "wx" });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-}
-
-/** Sets or clears one line, such as `done: 2026-12-31`, and leaves every other character of the note alone. */
-export function withDate(text: string, field: "done" | "snoozed_until" | "last_contact", date: string | undefined): string {
+/** Sets or clears one line, such as `last_contact: 2026-12-31`, and leaves every other character of the note alone. */
+export function withLine(text: string, field: Line, value: string | undefined): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n)(---[ \t]*(?:\r?\n|$))/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
   const [all, open, fields, newline, close] = match as unknown as [string, string, string, string, string];
   const named = new RegExp(`^${field}[ \\t]*:`);
   const before = fields.split(/\r?\n/);
   const at = before.findIndex((line) => named.test(line));
-  const lines = before.filter((line) => !named.test(line));
-  if (date) lines.splice(at < 0 ? lines.length : at, 0, `${field}: ${date}`);
+  // A value written over several lines has its later ones indented; they go with it.
+  let inside = false;
+  const lines = before.filter((line) => !(inside = named.test(line) || (inside && /^[ \t]+\S/.test(line))));
+  if (value) lines.splice(at < 0 ? lines.length : at, 0, `${field}: ${value}`);
   return open + lines.join(newline) + newline + close + text.slice(all.length);
+}
+
+/** Puts a next step in the note, in place of the one there, finished or not. */
+export function withFollowUp(text: string, title: string, due: string): string {
+  const quoted = stringify(title, { lineWidth: 0 }).trimEnd();
+  const after = withLine(withLine(withLine(text, "followup_title", quoted), "followup_date", due), "followup_done", undefined);
+  // Read it back: the next step must be the only thing that changed.
+  const split = ({ followup_title, followup_date, followup_done, ...others }: Record<string, unknown>) =>
+    JSON.stringify([others, followup_title, followup_date, followup_done]);
+  if (split(parseNote(after).fields) !== split({ ...parseNote(text).fields, followup_title: title, followup_date: due, followup_done: undefined })) {
+    throw new Error("Could not save the follow-up safely");
+  }
+  return after;
 }
 
 /** Writes beside the note and swaps, so a crash or a sync never sees half of one. */
@@ -59,13 +54,17 @@ async function replaceNote(path: string, change: (text: string) => string): Prom
   }
 }
 
-export function setDone(folder: string, id: string, done: string | undefined): Promise<void> {
-  return replaceNote(join(folder, "Follow-ups", `${id}.md`), (text) => withDate(text, "done", done));
+export function setFollowUp(path: string, title: string, due: string): Promise<void> {
+  return replaceNote(path, (text) => withFollowUp(text, title, due));
+}
+
+export function setDone(path: string, done: string | undefined): Promise<void> {
+  return replaceNote(path, (text) => withLine(text, "followup_done", done));
 }
 
 /** Keeps someone off Losing touch until a day, or puts them back. */
 export function setSnooze(path: string, until: string | undefined): Promise<void> {
-  return replaceNote(path, (text) => withDate(text, "snoozed_until", until));
+  return replaceNote(path, (text) => withLine(text, "snoozed_until", until));
 }
 
 const listOf = (tag: unknown) => String(tag).trim().replace(/^#/, "").toLowerCase();
@@ -214,7 +213,7 @@ export function removeItem(path: string, field: Trait, key: string): Promise<voi
 
 /** Records that you were in touch, which also ends any wait for a reminder. */
 export function setTalked(path: string, date: string): Promise<void> {
-  return replaceNote(path, (text) => withDate(withDate(text, "last_contact", date), "snoozed_until", undefined));
+  return replaceNote(path, (text) => withLine(withLine(text, "last_contact", date), "snoozed_until", undefined));
 }
 
 /** Adds a bullet at the top of "## Notes", or starts that section at the end of the file. */

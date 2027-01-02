@@ -1,7 +1,6 @@
 // Reads a folder of Markdown notes laid out the way hal_md does it:
 //   People/<slug>/<Name>.md              the person
 //   People/<slug>/YYYY-MM-DD[ - x].md    one conversation
-//   Follow-ups/*.md                      something to do for someone
 // Nothing here writes to the folder; write.ts does that.
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -43,11 +42,13 @@ export interface Person {
   lastContact?: string;
   /** Losing touch leaves them out before this day; empty when it never was put off. */
   snoozedUntil: string;
+  /** From `followup_title`, `followup_date` and `followup_done`. */
+  followUp?: FollowUp;
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
-/** `id` is the file's name without .md; `done` is the day it was ticked off, or empty. */
-export interface FollowUp { id: string; title: string; person: string; due: string; done: string }
+/** `person` is their slug; `done` is the day it was ticked off, or empty. */
+export interface FollowUp { title: string; person: string; due: string; done: string }
 export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
 
 const CONVERSATION = /^(\d{4}-\d{2}-\d{2})(?:\s-\s.*)?\.md$/;
@@ -134,10 +135,12 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
   const name = [one(fields.first_name), one(fields.last_name)].filter(Boolean).join(" ") || fileTitle;
   const keepInTouch = Number(one(fields.keep_in_touch));
   const lastContact = one(fields.last_contact);
+  const slug = one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-");
+  const followUp = followUpIn(fields, slug);
   return {
     path: fileName,
     picture: pictureIn(body),
-    slug: one(fields.slug) || fileTitle.toLowerCase().replace(/\s+/g, "-"),
+    slug,
     name,
     first: one(fields.first_name) || name.split(" ")[0]!,
     tags,
@@ -158,17 +161,16 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     snoozedUntil: isDate(one(fields.snoozed_until)) ? one(fields.snoozed_until) : "",
     ...(keepInTouch > 0 && { keepInTouch }),
     ...(isDate(lastContact) && { lastContact }),
+    ...(followUp && { followUp }),
   };
 }
 
-export function parseFollowUp(text: string, fileName: string): FollowUp | undefined {
-  const { fields, body } = parseNote(text);
-  const due = one(fields.due);
-  const person = many(fields.people)[0];
-  if (!person || !isDate(due)) return undefined;
-  const heading = /^# (.+)$/m.exec(body)?.[1];
-  const id = basename(fileName, ".md");
-  return { id, title: plain(heading ?? id) || id, person, due, done: one(fields.done) || (fields.done ? "done" : "") };
+/** The one next step for someone. Without a date there is nothing to show it on, so it waits until it has one. */
+function followUpIn(fields: Fields, person: string): FollowUp | undefined {
+  const due = one(fields.followup_date);
+  if (!isDate(due)) return undefined;
+  const done = one(fields.followup_done) || (fields.followup_done ? "done" : "");
+  return { title: plain(one(fields.followup_title)) || "Follow up", person, due, done };
 }
 
 /** The opening words of a conversation, for the person's page. */
@@ -203,15 +205,13 @@ async function readText(path: string, skipped: string[], use: (text: string) => 
   }
 }
 
-export async function readFollowUps(folder: string, skipped: string[] = []): Promise<FollowUp[]> {
-  const path = join(folder, "Follow-ups");
-  const files = (await list(path)).filter((file) => file.isFile() && file.name.endsWith(".md"));
-  const followUps: FollowUp[] = [];
-  await each(files, (file) => readText(join(path, file.name), skipped, (text) => {
-    const followUp = parseFollowUp(text, file.name);
-    if (followUp) followUps.push(followUp);
-  }));
-  return followUps.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+/** Everyone's next step, soonest first. */
+export const followUpsOf = (people: Iterable<Person>): FollowUp[] => [...people].flatMap((person) => person.followUp ?? [])
+  .sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+
+/** What the note says now, which may be newer than what HAL last read. */
+export async function readFollowUp(person: Person): Promise<FollowUp | undefined> {
+  return followUpIn(parseNote(await readFile(person.path, "utf8")).fields, person.slug);
 }
 
 export async function readNotes(folder: string, today: string): Promise<Notes> {
@@ -291,6 +291,6 @@ export async function readNotes(folder: string, today: string): Promise<Notes> {
     }
   }
 
-  notes.followUps = await readFollowUps(folder, notes.skipped);
+  notes.followUps = followUpsOf(notes.people.values());
   return notes;
 }

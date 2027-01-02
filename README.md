@@ -10,7 +10,7 @@ It is a small, fast companion to a folder of Markdown notes about people, such a
 - **Person page:** what to know before a call, readable in ten seconds.
 - **Find someone:** swipe in from the right and type part of a name, job, employer or city.
 - **Browse:** swipe in from the left for your lists, and the birthdays, anniversaries and death days to come.
-- **Follow-ups:** something to do for someone, with a due date. HAL saves these as Markdown too.
+- **Follow-ups:** the one next step for someone, with a date, kept in their note.
 
 Search by skill comes second.
 
@@ -33,7 +33,7 @@ Search by skill comes second.
 1. Today and the person page, with made-up people
 2. Speed check on a phone: open in under 3 seconds
 3. Read a real notes folder on your own computer
-4. Follow-ups saved as Markdown
+4. Follow-ups saved in the notes
 5. Two-week trial: carry on only if it gets used on at least 10 of the 14 days
 6. Search by skill
 
