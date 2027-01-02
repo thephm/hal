@@ -70,8 +70,8 @@ export function setSnooze(path: string, until: string | undefined): Promise<void
 
 const listOf = (tag: unknown) => String(tag).trim().replace(/^#/, "").toLowerCase();
 
-/** Puts one list tag in place of any others, or none, and leaves the rest of the note alone. */
-export function withList(text: string, list: string | undefined): string {
+/** Puts one list tag in place of any others, and leaves the rest of the note alone. */
+export function withList(text: string, list: string): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
   const fields = match[2]!;
@@ -84,7 +84,7 @@ export function withList(text: string, list: string | undefined): string {
 
   if (isScalar(tags)) {
     const kept = String(tags.value).split(",").map((tag) => tag.trim()).filter((tag) => tag && !isList(listOf(tag)));
-    splice(at(tags)[0], at(tags)[1], [...kept, ...(list ? [list] : [])].join(", "));
+    splice(at(tags)[0], at(tags)[1], [...kept, list].join(", "));
   } else if (isSeq(tags) && tags.items.length) {
     const items = tags.items;
     const old = items.flatMap((item, i) => (isScalar(item) && isList(listOf(item.value)) ? [i] : []));
@@ -92,15 +92,14 @@ export function withList(text: string, list: string | undefined): string {
     // Last to first, so the earlier positions stay right.
     for (const i of old.toReversed()) {
       const [start, end] = at(items[i]);
-      if (list && i === old[0]) splice(start, end, list);
+      if (i === old[0]) splice(start, end, list);
       else if (!tags.flow) {
         const newline = after.indexOf("\n", end);
         if (newline < 0) splice(lineStart(i) - 1, after.length, "");
         else splice(lineStart(i), newline + 1, "");
-      } else if (i > 0) splice(at(items[i - 1])[1], end, "");
-      else splice(start, items[1] ? at(items[1])[0] : end, "");
+      } else splice(at(items[i - 1])[1], end, "");
     }
-    if (list && !old.length) {
+    if (!old.length) {
       const last = items.length - 1;
       const [start, end] = at(items[last]);
       if (tags.flow) splice(end, end, `, ${list}`);
@@ -119,11 +118,11 @@ export function withList(text: string, list: string | undefined): string {
   const split = (value: unknown) => (Array.isArray(value) ? value : String(value).split(",")).map(listOf);
   const others = (value: unknown) => split(value).filter((tag) => !isList(tag));
   const same = JSON.stringify({ ...was, tags: others(was.tags) }) === JSON.stringify({ ...now, tags: others(now.tags) });
-  if (!same || split(now.tags).filter(isList).join() !== (list ?? "")) throw new Error("Could not change the list safely");
+  if (!same || split(now.tags).filter(isList).join() !== list) throw new Error("Could not change the list safely");
   return text.slice(0, match[1]!.length) + after + text.slice(match[1]!.length + fields.length);
 }
 
-export function setList(path: string, list: string | undefined): Promise<void> {
+export function setList(path: string, list: string): Promise<void> {
   return replaceNote(path, (text) => withList(text, list));
 }
 

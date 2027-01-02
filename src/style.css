@@ -165,7 +165,7 @@ legend{padding:0 0 6px;font-weight:500}
 .pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Edged and lettered in the colour of the list. */
 .on{box-shadow:inset 0 0 0 2px var(--list)}
-.on summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list)}
+.pick summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list,var(--blue))}
 summary::-webkit-details-marker{display:none}
 .pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}
 .pick button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:5px 8px;border-radius:6px;text-align:left;font-size:15px}

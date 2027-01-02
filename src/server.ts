@@ -132,12 +132,12 @@ export async function createApp(folder: string, today: () => string = localToday
     const moving = listed ? notes.people.get(safeDecode(listed)) : undefined;
     if (moving) {
       const list = field("list");
-      if (list && !isList(list)) return send(request, response, 404, notFoundPage(look));
+      if (!isList(list)) return send(request, response, 404, notFoundPage(look));
       await change(async () => {
-        await setList(moving.path, list || undefined);
+        await setList(moving.path, list);
         // Look the person up again: the notes may have been re-read since the request came in.
         const person = notes.people.get(moving.slug);
-        if (person) person.tags = [...person.tags.filter((tag) => !isList(tag)), ...(list ? [list] : [])];
+        if (person) person.tags = [...person.tags.filter((tag) => !isList(tag)), list];
       });
       return goTo(`/person/${encodeURIComponent(moving.slug)}`);
     }
