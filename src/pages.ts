@@ -137,8 +137,8 @@ const showing = (notes: Notes, today: string) => notes.followUps.filter((f) => !
 
 function followUpRow(followUp: FollowUp, notes: Notes, today: string, from: string): Html {
   const person = notes.people.get(followUp.person);
-  const words = html`<span class="t">${followUp.title}</span><span class="s">${person?.name ?? followUp.person}</span>`;
-  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}${dueTag(followUp, today)}</div></li>`;
+  const words = html`<span class="t">${followUp.title}</span><span class="between"><span class="s">${person?.name ?? followUp.person}</span>${dueTag(followUp, today)}</span>`;
+  return html`<li><div class="row ${followUp.done && "done"}">${tick(followUp, from)}${person ? html`<a class="grow" href="${personUrl(person.slug)}">${words}</a>` : html`<span class="grow">${words}</span>`}</div></li>`;
 }
 
 
