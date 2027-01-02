@@ -218,3 +218,7 @@ main{padding:32px 32px 96px;gap:18px}
 [data-look=reading] .s,[data-look=reading] .tag{font-size:15px}
 [data-look=reading] .notes li{font-size:18px;line-height:1.5}
 [data-look=reading] .week,[data-look=reading] .actions{font-size:15px}
+/* This type is wide, and the three tiles share one line. */
+[data-look=reading] .facts{gap:6px;font-size:15px}
+[data-look=reading] .facts .tile:not(.pick),[data-look=reading] .pick summary{padding-inline:9px}
+[data-look=reading] .facts .tile>.s,[data-look=reading] .pick summary .s{font-size:14px}

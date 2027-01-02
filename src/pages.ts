@@ -264,7 +264,7 @@ function notesPanel(person: Person): Html {
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
   return html`<section class="panel notes"><h2>Notes</h2>
-<form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
+<form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Save</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
 ${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map((text, i) => note(text, i + NOTES_SHOWN))}</ul></details>`}</section>`;
 }
@@ -286,7 +286,7 @@ function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
   const add = `Add ${trait === "skills" ? "a" : "an"} ${one}`;
   return html`<section class="panel traits"><h2>${title}</h2>
 <ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}
-<li class="new"><details class="plus" id="add-${trait}"><summary aria-label="${add}">Add</summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${add}" placeholder="${add}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
+<li class="new"><details class="plus" id="add-${trait}"><summary aria-label="${add}">Add</summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${add}" placeholder="${add}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Save</button></form>
 <div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details></li></ul>
 ${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
 }
