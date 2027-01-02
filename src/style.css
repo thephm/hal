@@ -254,6 +254,9 @@ summary::-webkit-details-marker{display:none}
 /* Taller than the words, so it is easy to tap, without taking more room. */
 .open{display:inline-block;padding:10px 12px 12px 0;margin:-8px 0 -12px;color:var(--accent);font-weight:500}
 .chips.two{grid-template-columns:1fr 1fr}
+.sharing legend{font-size:17px;font-weight:600}
+/* Text and Markdown can't hold a picture. */
+.sharing:has([value=txt]:checked,[value=md]:checked) li:has([value=picture]){display:none}
 .sharing .row{cursor:pointer}
 .sharing .row .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sharing .row input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fill)}
