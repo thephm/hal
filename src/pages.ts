@@ -122,7 +122,16 @@ function page(title: string, look: Look, body: Html, finder: Html | false = FIND
 
 const companyUrl = (company: Company) => `/company/${encodeURIComponent(company.slug)}`;
 const cityUrl = (city: string) => `/city/${encodeURIComponent(slugOf(city))}`;
-const employer = (person: Person): Company | undefined => person.positions.findLast((p) => p.current && p.company)?.company;
+const currentJob = (person: Person) => person.positions.findLast((p) => p.current && p.company) ?? person.positions.findLast((p) => p.current);
+const employer = (person: Person): Company | undefined => currentJob(person)?.company;
+/** The job someone retired from: the one marked #retired, or the last one for a person tagged `retired`. Anyone working again isn't retired. */
+const retiredFrom = (person: Person): Partial<Position> | undefined => currentJob(person) ? undefined
+  : person.positions.findLast((p) => p.retired) ?? (person.tags.includes("retired") ? person.positions.findLast((p) => p.company) ?? {} : undefined);
+/** "Monolith Telecom", or "retired, Monolith Telecom". It says "retired from" only when that position is marked #retired. */
+const workText = (person: Person): string | undefined => {
+  const retired = retiredFrom(person), place = retired?.company?.name ?? retired?.where;
+  return retired ? `retired${place ? `${retired.retired ? " from" : ","} ${place}` : ""}` : employer(person)?.name;
+};
 const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 
 /** Their picture, over initials that show when there is none or it won't load. */
@@ -244,7 +253,7 @@ function listPicker(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
   const row = (tag: string, letter: string, name: string, meaning: string) =>
     html`<button class="${tag}" name="list" value="${tag}" aria-pressed="${tag === current?.tag ? "true" : "false"}" aria-label="${name}"><b>${letter}</b><span>${meaning}</span></button>`;
-  return html`<details class="tile pick ${current && html`on ${current.tag}`}" id="lists"><summary aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "?"}</span></summary>
+  return html`<details class="tile pick ${current?.tag}" id="lists"><summary aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "?"}</span></summary>
 <form class="swap" method="post" action="${personUrl(person.slug)}/list">${LISTS.map((list) => row(list.tag, list.letter, `${list.letter} list`, list.meaning))}
 <p class="s">Losing touch reminds you about the A list after ${LIMITS.alist!} days and the B list after ${LIMITS.blist!}.</p></form></details>`;
 }
@@ -296,7 +305,7 @@ function dayText(date: string): string {
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, look: Look = "auto"): string {
   const cities = new Set([...notes.people.values()].map((p) => slugOf(p.city)).filter(Boolean));
   const from = personUrl(person.slug);
-  const company = employer(person);
+  const retired = retiredFrom(person), company = retired ? retired.company : employer(person);
   const followUps = showing(notes, today).filter((f) => f.person === person.slug);
   const next = followUps.find((f) => !f.done);
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
@@ -322,7 +331,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, look, html`${topLine(person.name, look, from)}
-<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company ? html`${retired && (retired.retired ? "retired from " : "retired, ")}<a class="company" href="${companyUrl(company)}">${company.name}</a>` : retired && workText(person), slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}${listPicker(person)}</div>
 ${traitPanel("skills", person, notes)}
@@ -371,10 +380,12 @@ const everyone = (notes: Notes): Person[] => {
   const byName = new Intl.Collator("en");
   return [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name));
 };
-const personCard = (person: Person, about: (string | undefined)[]): Html =>
-  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${about.filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}</a></li>`;
-const peoplePanel = (heading: string, people: Html[], none: string): Html =>
-  html`<section><h2 class="between">${heading}<span class="tag">${people.length}</span></h2>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
+/** A card for one person. The company and the years of `job` show once "More details" is ticked; what they retired from always shows. */
+const personCard = (person: Person, title = person.title, job: Partial<Position> | undefined = currentJob(person) ?? { when: retiredFrom(person)?.when }, retired = retiredFrom(person) && workText(person)): Html =>
+  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[job?.company?.name ?? job?.where, job?.when].filter(Boolean).map((line) => html`<span class="s detail">${line!}</span>`)}</a></li>`;
+const DETAILS = html`<label class="details"><input type="checkbox" autocomplete="off">More details</label>`;
+const peoplePanel = (heading: string, people: Html[], none: string, details = people.length > 0): Html =>
+  html`<section><div class="between"><h2>${heading} <span class="tag">${people.length}</span></h2>${details && DETAILS}</div>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
 
 /** Who you know at a company: those there now, then those who have left. */
 export function companyPage(slug: string, notes: Notes, look: Look = "auto"): string | undefined {
@@ -385,12 +396,12 @@ export function companyPage(slug: string, notes: Notes, look: Look = "auto"): st
     const shown = held.findLast((p) => p.current) ?? held.at(-1);
     if (!shown) continue;
     company ??= shown.company;
-    (shown.current && !hasDied(person) ? now : before).push(personCard(person, [shown.title, shown.when]));
+    (shown.current && !hasDied(person) ? now : before).push(personCard(person, shown.title, { when: shown.when }, retiredFrom(person) === shown ? "retired" : ""));
   }
   if (!company) return undefined;
   return page(company.name, look, html`${topLine(company.name, look, companyUrl(company))}
 <h1>${company.name}</h1>
-<div class="columns">${peoplePanel("People", now, "Nobody you know is there now.")}${peoplePanel("Alumni", before, "Nobody you know has left.")}</div>`);
+<div class="columns">${peoplePanel("People", now, "Nobody you know is there now.", true)}${peoplePanel("Alumni", before, "Nobody you know has left.", false)}</div>`);
 }
 
 /** Who you know in a city, going by the `city` in their note. */
@@ -398,7 +409,7 @@ export function cityPage(slug: string, notes: Notes, look: Look = "auto"): strin
   const named = slug ? everyone(notes).filter((person) => slugOf(person.city) === slug) : [];
   const city = named[0]?.city;
   if (!city) return undefined;
-  const people = named.filter((person) => !hasDied(person)).map((person) => personCard(person, [person.title, employer(person)?.name]));
+  const people = named.filter((person) => !hasDied(person)).map((person) => personCard(person));
   return page(city, look, html`${topLine(city, look, cityUrl(city))}
 <h1>${city}</h1>
 ${peoplePanel("People", people, "Nobody you know is there now.")}`);
@@ -412,7 +423,7 @@ export function traitPage(trait: Trait, name: string, notes: Notes, look: Look =
   const title = traitWords(people[0]![trait].find((has) => traitKey(has) === key)!);
   return page(title, look, html`${topLine(title, look, traitUrl(trait, name))}
 <div><h1>${title}</h1><p class="s">${TRAITS[trait].title}</p></div>
-${peoplePanel("People", people.map((person) => personCard(person, [person.title, employer(person)?.name])), "")}`);
+${peoplePanel("People", people.map((person) => personCard(person)), "")}`);
 }
 
 /** The people with one tag: a list, or friends or family. */
@@ -421,7 +432,7 @@ export function listPage(tag: string, notes: Notes, look: Look = "auto"): string
   const title = list ? `${list.letter} list` : Object.hasOwn(TAGS, tag) ? TAGS[tag] : undefined;
   if (!title) return undefined;
   const people = everyone(notes).filter((person) => person.tags.includes(tag) && !hasDied(person))
-    .map((person) => personCard(person, [person.title, employer(person)?.name]));
+    .map((person) => personCard(person));
   return page(title, look, html`${topLine(title, look, `/list/${tag}`)}
 <div><h1>${title}</h1>${list && html`<p class="s">${list.meaning}</p>`}</div>
 ${peoplePanel("People", people, "Nobody yet.")}`);
@@ -449,7 +460,7 @@ export const browsePage = (look: Look = "auto"): string =>
 /** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
 export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {
   const people = everyone(notes).map((person) => {
-    const about = [person.title, employer(person)?.name, person.city].filter(Boolean).join(", ");
+    const about = [person.title, workText(person), person.city].filter(Boolean).join(", ");
     const name = fold([...new Set([person.name, ...person.aliases])].join(" ")), more = fold(about);
     return { person, about, name, more, match: rank(name, more, fold(typed)) };
   }).sort((a, b) => a.match - b.match);

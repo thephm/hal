@@ -2,10 +2,10 @@
 @font-face{font-family:Plex;font-weight:500;font-display:swap;src:url(/fonts/500.woff2) format("woff2")}
 @font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(/fonts/600.woff2) format("woff2")}
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
-:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--blue:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
+:root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--blue:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
 [data-look=light]{color-scheme:light}
 [data-look=dark]{color-scheme:dark}
-[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--blue:#7a4314;--fill:#7a4314;--on-fill:#f5ead6;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
+[data-look=reading]{color-scheme:light;--type:Charter,Georgia,"Noto Serif",serif;--ground:#f5ead6;--panel:#fcf5e7;--raised:#ead9bb;--line:#e6d7bc;--track:#e3d3b5;--frame:#d6c29c;--edge:#8f7a5c;--ink:#33271a;--soft:#68553f;--blue:#7a4314;--fill:#7a4314;--on-fill:#f5ead6;--late:#a5301a;--soon:#33271a;--gold:#f59e00}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 15px/1.45 var(--type);-webkit-text-size-adjust:100%}
 h1,h2,p,ul{margin:0;padding:0}
@@ -101,7 +101,7 @@ dialog::backdrop{background:#0008}
 /* Three and a bit fit on a phone, so the cut-off one shows there is more to swipe to. */
 .touch{gap:8px;padding-block:8px 4px;scroll-snap-type:x proximity}
 .touch li{flex:0 0 max(104px,min(30%,170px));scroll-snap-align:start}
-.touch .tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 11px}
+.touch .tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;height:100%;padding:12px 3px}
 .touch .t{font-weight:600;line-height:1.25}
 .touch .face{width:64px;height:64px;font-size:21px}
 /* Drawn as a background, since a border would curl up at the round corners. */
@@ -109,7 +109,18 @@ dialog::backdrop{background:#0008}
 .touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;padding-top:8px}
 .cards .tile{display:flex;flex-direction:column;align-items:center;text-align:center;height:100%;padding:14px 4px}
+/* The frame lights up under a finger or the mouse, and stays lit while the person opens. */
+:is(.cards,.touch) .tile{border:1px solid var(--frame);transition:border-color .1s}
+:is(.cards,.touch) .tile:is(:active,:focus){border-color:var(--blue)}
+@media(hover:hover){:is(.cards,.touch) .tile:hover{border-color:var(--blue)}}
 .cards .face{width:64px;height:64px;margin-bottom:8px;font-size:21px}
+.cards .s{text-wrap:balance}
+.cards .detail{display:none}
+main:has(.details :checked) .detail{display:block}
+.between:has(.details){align-items:center;margin:-8px 0}
+.between .tag{margin-left:4px}
+.details{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--soft)}
+.details input{width:20px;height:20px;margin:0;accent-color:var(--fill)}
 .cards .t{font-weight:600;line-height:1.25}
 .top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
 .back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
@@ -119,7 +130,7 @@ dialog::backdrop{background:#0008}
 .company{color:var(--blue);font-weight:500}
 /* Taller than the words, so it is easy to tap. */
 /* A name moves to the next line in one piece, and takes its comma along. */
-.whole-name{display:inline-block}
+.whole-name{display:inline-block;text-wrap:balance}
 a.company{padding:8px 0}
 .row:has(.whole){position:relative}
 .whole::after{content:"";position:absolute;inset:0}
@@ -164,7 +175,6 @@ legend{padding:0 0 6px;font-weight:500}
 .pick summary{height:100%;padding:14px 12px;text-align:center;border-radius:8px;cursor:pointer;list-style:none}
 .pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Edged and lettered in the colour of the list. */
-.on{box-shadow:inset 0 0 0 2px var(--list)}
 .pick summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list,var(--blue))}
 summary::-webkit-details-marker{display:none}
 .pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}

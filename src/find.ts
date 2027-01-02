@@ -85,6 +85,11 @@ addEventListener("submit", (e) => {
 });
 addEventListener("submit", (e) => { if (e.target.closest(".pick")) e.target.closest(".pick").open = false; }, true);
 addEventListener("pagehide", () => { panel?.close(); filters?.close(); });
+// "More details" stays as it was left, on every page with cards.
+const details = () => { const box = document.querySelector(".details input"); try { if (box) box.checked = !!localStorage.details; } catch {} };
+details();
+addEventListener("pageshow", details);
+addEventListener("change", (e) => { if (e.target.closest(".details")) try { e.target.checked ? localStorage.details = 1 : localStorage.removeItem("details"); } catch {} });
 let from;
 addEventListener("touchstart", (e) => {
   const { clientX: x, clientY: y } = e.touches[0];
