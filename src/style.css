@@ -4,7 +4,7 @@
 /* Each colour is light first, then dark. Automatic follows the device; the other looks pin one side. */
 :root{color-scheme:light dark;--side:clamp(18px,6vw,26px);--type:Plex,system-ui,sans-serif;--ground:light-dark(#f3f4f6,#131416);--panel:light-dark(#fff,#1f2124);--raised:light-dark(#e2e6eb,#33363b);--line:light-dark(#e1e4e8,#34373c);--track:light-dark(#dce0e5,#3b3e44);--frame:light-dark(#c9cfd6,#484c53);--edge:light-dark(#7c8590,#7d828b);--ink:light-dark(#17191c,#f0f0f1);--soft:light-dark(#575e67,#b4b7bd);--on-fill:light-dark(#f3f4f6,#fff);--late:light-dark(#bd3016,#ff8d73);--soon:light-dark(#17191c,#ffcb52);--gold:light-dark(#ffab00,#ffcb52)}
 /* The colour picked in Settings, for links and the main buttons. */
-:root,[data-accent=purple]{--accent:light-dark(#5b1fb3,#a970ff);--fill:light-dark(#5b1fb3,#7430e0)}
+:root,[data-accent=purple]{--accent:light-dark(#7b189f,#c966f0);--fill:#7b189f}
 [data-accent=blue]{--accent:light-dark(#1558b8,#5c9dff);--fill:light-dark(#1558b8,#2566e8)}
 [data-accent=teal]{--accent:light-dark(#0b6470,#2fb8c6);--fill:light-dark(#0b6470,#0d7582)}
 [data-accent=rose]{--accent:light-dark(#a8125c,#ff6fa8);--fill:light-dark(#a8125c,#c01c6c)}
