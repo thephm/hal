@@ -325,7 +325,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, look, html`${topLine(person.name, look, from)}
-<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i) => [i > 0 && ", ", part!])}</p></div></header>
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i, all) => [i > 0 && " ", html`<span class="whole-name">${part!}${i < all.length - 1 && ","}</span>`])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${traitPanel("skills", person, notes)}

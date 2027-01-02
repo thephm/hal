@@ -32,7 +32,7 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .day{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .tools{flex:none;display:flex;gap:8px}
 .day a,.look button{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);font-weight:600}
-.look button{width:44px;padding:0;justify-content:center}
+.look button{justify-content:center;width:44px;padding:0;margin-right:-10px;background:none}
 .look svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .by-night{display:none}
 /* In the corner nearest the thumb; the page ends with room to scroll past it. */
@@ -112,7 +112,9 @@ dialog::backdrop{background:#0008}
 .who .s{font-size:15px}
 .company{color:var(--blue);font-weight:500}
 /* Taller than the words, so it is easy to tap. */
-a.company{display:inline-block;padding:8px 0;margin:-8px 0}
+/* A name moves to the next line in one piece, and takes its comma along. */
+.whole-name{display:inline-block}
+a.company{padding:8px 0}
 .row:has(.whole){position:relative}
 .whole::after{content:"";position:absolute;inset:0}
 .whole~.company{position:relative;z-index:1;padding:12px 16px 12px 4px;margin:-12px -16px -12px -4px}
