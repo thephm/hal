@@ -47,7 +47,7 @@ function pieces(person: Person): Piece[] {
     list("skills", "Skills", person.skills.map(traitWords).filter(Boolean)),
     list("interests", "Interests", person.interests.map(traitWords).filter(Boolean)),
     list("work", "Positions", person.positions.map((p) => joined(p.title, p.where, p.when))),
-    list("connections", "Connections", person.links.map((link) => joined(link.name, link.role))),
+    list("connections", "People", person.links.map((link) => joined(link.name, link.role))),
     list("notes", "Notes", person.notes.filter((line) => !finishedNote(line))),
     list("followups", "Follow-ups", [
       ...(followUp ? [`${followUp.title}, due ${wholeDay(followUp.due)}`] : []),

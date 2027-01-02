@@ -407,7 +407,7 @@ ${shows("notes") && notesPanel(person)}
 ${shows("talk") && lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
 ${shows("owed") && followUps.length > 0 && html`<section class="panel"><h2>Follow-up</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, notes, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
-${shows("links") && links.length > 0 && html`<section class="panel"><h2>Connections</h2><ul>${links.map((link) => {
+${shows("links") && links.length > 0 && html`<section class="panel"><h2>People</h2><ul>${links.map((link) => {
     const inside = html`${face(link.name, link.slug ? notes.people.get(link.slug) : undefined)}<span class="grow"><span class="t">${link.name}</span><span class="s">${link.role}</span></span>${link.closeness && html`<span class="bar"><span style="width:${link.closeness}%"></span></span>`}`;
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
