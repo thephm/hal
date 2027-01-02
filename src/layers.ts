@@ -17,7 +17,7 @@ addEventListener("popstate", () => {
   shut(shown());
 });
 addEventListener("click", (e) => {
-  const link = e.target.closest("dialog[open] a[href]:not([data-filters])");
+  const link = e.target.closest("dialog[open] a[href]");
   if (!link || !added || e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault();
   e.stopPropagation();

@@ -9,7 +9,7 @@ It is a small, fast companion to a folder of Markdown notes about people, such a
 - **Today:** the follow-ups you owe, and the people you haven't talked to in a while, and birthdays, anniversaries and death days on their day.
 - **Person page:** what to know before a call, readable in ten seconds.
 - **Find someone:** swipe in from the right and type part of a name, job, employer or city.
-- **Browse:** swipe in from the left for your lists, and the birthdays, anniversaries and death days to come.
+- **Browse:** tap the three lines at the top, or swipe in from the left, for your lists, and the birthdays, anniversaries and death days to come.
 - **Follow-ups:** the one next step for someone, with a date, kept in their note.
 
 Search by skill comes second.
