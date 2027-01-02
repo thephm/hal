@@ -382,7 +382,7 @@ const everyone = (notes: Notes): Person[] => {
 };
 /** A card for one person. The company and the years of `job` show once "More details" is ticked; what they retired from always shows. */
 const personCard = (person: Person, title = person.title, job: Partial<Position> | undefined = currentJob(person) ?? { when: retiredFrom(person)?.when }, retired = retiredFrom(person) && workText(person)): Html =>
-  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[job?.company?.name ?? job?.where, job?.when].filter(Boolean).map((line) => html`<span class="s detail">${line!}</span>`)}</a></li>`;
+  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[[job?.company?.name ?? job?.where], [job?.when, "when"]].map(([line, kind]) => line && html`<span class="s detail${kind && ` ${kind}`}">${line}</span>`)}</a></li>`;
 const DETAILS = html`<label class="details"><input type="checkbox" autocomplete="off">More details</label>`;
 const peoplePanel = (heading: string, people: Html[], none: string, details = people.length > 0): Html =>
   html`<section><div class="between"><h2>${heading} <span class="tag">${people.length}</span></h2>${details && DETAILS}</div>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;

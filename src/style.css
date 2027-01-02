@@ -115,6 +115,8 @@ dialog::backdrop{background:#0008}
 @media(hover:hover){:is(.cards,.touch) .tile:hover{border-color:var(--blue)}}
 .cards .face{width:64px;height:64px;margin-bottom:8px;font-size:21px}
 .cards .s{text-wrap:balance}
+/* Dates line up along the bottom, however much is above them. */
+.cards :is(.tag,.when){margin-top:auto}
 .cards .detail{display:none}
 main:has(.details :checked) .detail{display:block}
 .between:has(.details){align-items:center;margin:-8px 0}

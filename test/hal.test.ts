@@ -484,7 +484,7 @@ test("a company page lists who is there now, then alumni", async () => {
 
 test("someone retired shows the company they retired from", async () => {
   assert.match((await get("/person/gareth-pugh")).body, /retired from <a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
-  assert.match((await get("/interests/fishing")).body, /<span class="s">Retired from Monolith Telecom<\/span><span class="s detail">2011 to 2025<\/span>/);
+  assert.match((await get("/interests/fishing")).body, /<span class="s">Retired from Monolith Telecom<\/span><span class="s detail when">2011 to 2025<\/span>/);
   assert.match((await get("/company/monolith-telecom")).body, /Gareth Pugh<\/span><span class="s">Field Technician<\/span><span class="s">Retired<\/span>/);
   assert.match((await get("/people")).body, /Field Technician, retired from Monolith Telecom, St. John&#39;s/);
   assert.match((await get("/person/helene-gagnon")).body, /retired, <a class="company"/);
@@ -507,7 +507,7 @@ test("a city page lists the people there", async () => {
   assert.match(montreal.body, /<h1>Montréal<\/h1>/);
   assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
   // The company, then the years, for "More details" to show.
-  assert.match(montreal.body, /Business Analyst<\/span><span class="s detail">Monolith Telecom<\/span><span class="s detail">2015 to now<\/span>/);
+  assert.match(montreal.body, /Business Analyst<\/span><span class="s detail">Monolith Telecom<\/span><span class="s detail when">2015 to now<\/span>/);
   // Arthur Bell lived in Ottawa too.
   assert.deepEqual(names((await get("/city/ottawa")).body), ["marguerite-chen", "priya-raman"]);
   assert.equal((await get("/city/nowhere")).status, 404);
