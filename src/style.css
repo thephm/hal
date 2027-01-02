@@ -125,8 +125,9 @@ button:focus-visible,input:focus-visible,.chip:focus-within{outline:3px solid va
 .field input::placeholder{color:var(--soft)}
 fieldset{border:0;margin:0;padding:0}
 legend{padding:0 0 6px;font-weight:500}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:flex;align-items:center;min-height:44px;padding:0 15px;border-radius:6px;background:var(--raised);cursor:pointer}
+/* Equal widths, so nothing moves when the chosen one turns bold. */
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.chip{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:min(1em,4vw);white-space:nowrap;border-radius:6px;background:var(--raised);cursor:pointer}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--blue);color:var(--ground);font-weight:600}
 .save{min-height:48px;border-radius:6px;background:var(--blue);color:var(--ground);font-weight:600}
