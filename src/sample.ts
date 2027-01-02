@@ -89,7 +89,7 @@ export async function writeSampleNotes(folder: string, today: string): Promise<v
     const body = `# ${p.first} ${p.last}${picture ? `\n\n![[media/${slug}.jpg]]` : ""}`
       + section("Life Events", p.event ? [`${addDays(today, -p.event[0])}: ${p.event[1]}`] : [])
       + section("People", p.people)
-      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom, ${p.dept}]], ${p.since} to now #current`, ...(p.past ? [p.past] : [])])
+      + section("Positions", [`${p.title.replace(", ", " of ")}, [[Monolith Telecom]], ${p.dept}, ${p.yearly?.[0] === "deathday" ? `${p.since} to 2024` : `${p.since} to now #current`}`, ...(p.past ? [p.past] : [])])
       + section("Notes", p.notes ?? []);
     await writeFile(join(own, `${p.first} ${p.last}.md`), note(fields, body));
     const date = addDays(today, -p.talked);

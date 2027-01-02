@@ -96,6 +96,9 @@ dialog::backdrop{background:#0008}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
 .who{display:flex;align-items:center;gap:16px}
 .who .s{font-size:15px}
+.company{color:var(--blue);font-weight:500}
+/* Taller than the words, so it is easy to tap. */
+a.company{display:inline-block;padding:8px 0;margin:-8px 0}
 .face img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
 .face{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;font-size:13px;font-weight:600;line-height:1}
 .who .face{width:76px;height:76px;font-size:27px}

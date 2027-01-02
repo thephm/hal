@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { addDays, agoText, daysBetween, dueText, format, isDate } from "./dates.ts";
 import { FIND_SCRIPT, fold, rank } from "./find.ts";
-import type { FollowUp, Notes, Person } from "./notes.ts";
+import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
@@ -98,6 +98,8 @@ function page(title: string, look: Look, body: Html, finder: Html | false = FIND
   return html`<!doctype html><html lang="en" data-look="${look}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${finder}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
 }
 
+const companyUrl = (company: Company) => `/company/${encodeURIComponent(company.slug)}`;
+const employer = (person: Person): Company | undefined => person.positions.findLast((p) => p.current && p.company)?.company;
 const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 
 /** Their picture, over initials that show when there is none or it won't load. */
@@ -251,6 +253,7 @@ function dayText(date: string): string {
 
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, look: Look = "auto"): string {
   const from = personUrl(person.slug);
+  const company = employer(person);
   const followUps = showing(notes, today).filter((f) => f.person === person.slug);
   const next = followUps.find((f) => !f.done);
   const dial = person.phone.replace(/(?!^\+)\D/g, "");
@@ -278,7 +281,7 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const links = person.links.toSorted((a, b) => (b.closeness ?? 0) - (a.closeness ?? 0)).slice(0, 8);
 
   return page(person.name, look, html`${topLine("/", "Back to Today", look, from)}
-<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, person.city].filter(Boolean).join(", ")}</p></div></header>
+<header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, person.city].filter(Boolean).map((part, i) => [i > 0 && ", ", part!])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
 ${listPanel(person)}
@@ -292,7 +295,7 @@ ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
-${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((p) => html`<li><div class="row"><span><span class="t">${p.title}</span><span class="s">${p.where}</span></span><span class="tag">${p.when}</span></div></li>`)}</ul></section>`}
+${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map(positionRow)}</ul></section>`}
 ${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
 }
@@ -314,11 +317,38 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 </form>`, false);
 }
 
+function positionRow({ title, where, when, company }: Position): Html {
+  const inside = (place: Part) => html`<span><span class="t">${title}</span><span class="s">${place}</span></span><span class="tag">${when}</span>`;
+  if (!company) return html`<li><div class="row">${inside(where)}</div></li>`;
+  const named = where.startsWith(company.name) ? company.name : where;
+  return html`<li><a class="row" href="${companyUrl(company)}">${inside([html`<span class="company">${named}</span>`, where.slice(named.length)])}</a></li>`;
+}
+
+/** Who you know at a company: those there now, then those who have left. */
+export function companyPage(slug: string, notes: Notes, look: Look = "auto"): string | undefined {
+  let company: Company | undefined;
+  const now: Html[] = [], before: Html[] = [];
+  const byName = new Intl.Collator("en");
+  for (const person of [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name))) {
+    const held = person.positions.filter((p) => p.company?.slug === slug);
+    const shown = held.findLast((p) => p.current) ?? held.at(-1);
+    if (!shown) continue;
+    company ??= shown.company;
+    (shown.current && !hasDied(person) ? now : before).push(html`<li><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${[shown.title, shown.when].filter(Boolean).join(", ")}</span></span></a></li>`);
+  }
+  if (!company) return undefined;
+  const panel = (heading: string, people: Html[], none: string) =>
+    html`<section class="panel"><h2 class="between">${heading}<span class="tag">${people.length}</span></h2>${people.length ? html`<ul>${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
+  return page(company.name, look, html`${topLine("/", "Back to Today", look, companyUrl(company))}
+<h1>${company.name}</h1>
+<div class="columns">${panel("People", now, "Nobody you know is there now.")}${panel("Alumni", before, "Nobody you know has left.")}</div>`);
+}
+
 /** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
 export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {
   const byName = new Intl.Collator("en");
   const people = [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name)).map((person) => {
-    const about = [person.title, person.positions[0]?.where.split(",")[0], person.city].filter(Boolean).join(", ");
+    const about = [person.title, employer(person)?.name, person.city].filter(Boolean).join(", ");
     const name = fold([...new Set([person.name, ...person.aliases])].join(" ")), more = fold(about);
     return { person, about, name, more, match: rank(name, more, fold(typed)) };
   }).sort((a, b) => a.match - b.match);

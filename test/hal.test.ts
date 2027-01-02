@@ -100,7 +100,7 @@ slug: bikini-bottom\r
   assert.equal(person.name, "Bikini Bottom");
   assert.deepEqual(person.aliases, ["Bikini Bottom"]);
   assert.deepEqual(person.links, [{ name: "Patrick Star", role: "Met at work", closeness: 100 }]);
-  assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993" }]);
+  assert.deepEqual(person.positions, [{ title: "Fry Cook", where: "Krab, Inc., Bikini Bottom", when: "1990 to 1993", current: false, company: { name: "Krab, Inc.", slug: "krab-inc" } }]);
 });
 
 test("ignores notes that aren't people and follow-ups without a date", () => {
@@ -452,4 +452,30 @@ test("every page can change the look, and comes back to itself", async () => {
     assert.match((await get(from)).body, /action="\/look"/, from);
     assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
   }
+});
+
+test("positions: the company is the first link, and only #current or \"to now\" means still there", () => {
+  const read = (line: string) => parsePerson(`---\ntags: [person]\n---\n## Positions\n- ${line}\n`, "A.md")!.positions[0]!;
+  const brief = (line: string) => { const p = read(line); return [p.title, p.where, p.when, p.current, p.company?.slug]; };
+  assert.deepEqual(brief("BA, Arts, [[Arts University]], 2001"), ["BA, Arts", "Arts University", "2001", false, "arts-university"]);
+  assert.deepEqual(brief("Member (Volunteer), [[Orgs/Café Board|the board]], 2018-09 to #current"), ["Member (Volunteer)", "the board", "2018-09 to now", true, "cafe-board"]);
+  assert.deepEqual(brief("Cook at [[Acme]] #current #promoted"), ["Cook", "Acme", "", true, "acme"]);
+  assert.deepEqual(brief("Cook, Acme, 2001 to 2004"), ["Cook", "Acme", "2001 to 2004", false, undefined]);
+  assert.deepEqual(brief("Cook, 2001"), ["Cook", "", "2001", false, undefined]);
+  assert.equal(read("[[Acme]]").title, "Acme");
+});
+
+test("a company page lists who is there now, then alumni", async () => {
+  const names = (html: string) => [...html.matchAll(/href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const person = (await get("/person/priya-raman")).body;
+  assert.match(person, /<a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
+  assert.match(person, /<a class="row" href="\/company\/clavius-consulting">/);
+  const [now, before] = (await get("/company/monolith-telecom")).body.split(">Alumni<");
+  assert.equal(names(now!).length, 16);
+  assert.deepEqual(names(before!), ["arthur-bell"]);
+  const clavius = await get("/company/clavius-consulting");
+  assert.match(clavius.body, /Nobody you know is there now/);
+  assert.deepEqual(names(clavius.body), ["amara-diallo", "priya-raman", "tomas-reyes"]);
+  assert.equal((await get("/company/nowhere")).status, 404);
+  assert.equal((await post("/look", { look: "dark", from: "/company/clavius-consulting" })).headers.location, "/company/clavius-consulting");
 });
