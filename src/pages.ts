@@ -132,8 +132,7 @@ const pictureUrl = (person: Person) => `${personUrl(person.slug)}/picture`;
 function face(name: string, person?: Person): Html {
   const words = name.split(/\s+/).filter(Boolean);
   const initials = [words[0], words.length > 1 ? words.at(-1) : undefined].map((w) => (w ? [...w][0] : "")).join("");
-  const colour = [...name].reduce((hash, c) => (hash * 31 + c.codePointAt(0)!) % 9973, 0) % 5;
-  return html`<span class="face f${colour}" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="async">`}</span>`;
+  return html`<span class="face" aria-hidden="true">${initials.toUpperCase()}${person?.picture && html`<img src="${pictureUrl(person)}" alt="" loading="lazy" decoding="async">`}</span>`;
 }
 
 function dueClass(due: string, today: string): string {
