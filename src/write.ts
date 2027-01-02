@@ -1,5 +1,5 @@
 // The only code that writes to the notes folder: the files in Follow-ups, and in a
-// person's note the list tag, `snoozed_until` and new lines under "## Notes".
+// person's note the list tag, `snoozed_until`, `last_contact` and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -33,12 +33,15 @@ export async function addFollowUp(folder: string, person: string, title: string,
 }
 
 /** Sets or clears one line, such as `done: 2026-12-31`, and leaves every other character of the note alone. */
-export function withDate(text: string, field: "done" | "snoozed_until", date: string | undefined): string {
+export function withDate(text: string, field: "done" | "snoozed_until" | "last_contact", date: string | undefined): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n)(---[ \t]*(?:\r?\n|$))/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
   const [all, open, fields, newline, close] = match as unknown as [string, string, string, string, string];
-  const lines = fields.split(/\r?\n/).filter((line) => !new RegExp(`^${field}[ \\t]*:`).test(line));
-  if (date) lines.push(`${field}: ${date}`);
+  const named = new RegExp(`^${field}[ \\t]*:`);
+  const before = fields.split(/\r?\n/);
+  const at = before.findIndex((line) => named.test(line));
+  const lines = before.filter((line) => !named.test(line));
+  if (date) lines.splice(at < 0 ? lines.length : at, 0, `${field}: ${date}`);
   return open + lines.join(newline) + newline + close + text.slice(all.length);
 }
 
@@ -121,6 +124,11 @@ export function withList(text: string, list: string | undefined): string {
 
 export function setList(path: string, list: string | undefined): Promise<void> {
   return replaceNote(path, (text) => withList(text, list));
+}
+
+/** Records that you were in touch, which also ends any wait for a reminder. */
+export function setTalked(path: string, date: string): Promise<void> {
+  return replaceNote(path, (text) => withDate(withDate(text, "last_contact", date), "snoozed_until", undefined));
 }
 
 /** Adds a bullet at the top of "## Notes", or starts that section at the end of the file. */

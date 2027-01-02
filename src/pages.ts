@@ -5,7 +5,7 @@ import { FIND_SCRIPT, fold, rank, slugOf } from "./find.ts";
 import type { Company, FollowUp, Notes, Person, Position } from "./notes.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
-import { monthDay, type Occasion, occasions } from "./occasions.ts";
+import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
@@ -87,9 +87,18 @@ const searchBox = (typed = ""): Html =>
 
 const CROSS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 
-/** The button in the corner, and the panel that it or a swipe opens. */
+/** What can be browsed: people by tag, and the year's dates by kind. */
+const TAGS: Record<string, string> = { friend: "Friends", family: "Family" };
+const DATES: Record<Kind, string> = { birthday: "Birthdays", anniversary: "Anniversaries", deathday: "Death days" };
+const browseRows = (base: string, names: Record<string, string>): Html =>
+  html`<ul>${Object.entries(names).map(([id, name]) => html`<li><a class="row" href="/${base}/${id}"><span class="t">${name}</span></a></li>`)}</ul>`;
+const BROWSE = html`<section class="panel"><h2>Lists</h2><div class="letters">${LISTS.map((list) => html`<a class="${list.tag}" href="/list/${list.tag}" aria-label="${list.letter} list">${list.letter}</a>`)}</div>${browseRows("list", TAGS)}</section>
+<section class="panel"><h2>Coming up</h2>${browseRows("dates", DATES)}</section>`;
+
+/** The button in the corner, the panel that it or a swipe opens, and the one from the other side. */
 const FINDER = html`<a class="find" href="/people" aria-label="Find someone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20.5 20.5"/></svg></a>
-<dialog class="finder" aria-label="Find someone"><div><button class="close" aria-label="Close">${CROSS}</button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p></div></dialog>`;
+<dialog class="side finder" aria-label="Find someone"><div><button class="close" aria-label="Close">${CROSS}</button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p><a class="back" href="/browse" data-filters>Lists and dates</a></div></dialog>
+<dialog class="side filters" aria-label="Lists and dates"><div><button class="close" aria-label="Close">${CROSS}</button><h2>Lists and dates</h2><div class="stack">${BROWSE}</div></div></dialog>`;
 
 function page(title: string, look: Look, body: Html, finder: Html | false = FINDER): string {
   const around = look === "auto"
@@ -170,8 +179,8 @@ function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
   const owed = notes.followUps.filter((f) => !f.done && f.person === person.slug);
   const lower = demotion(person, days);
   const limit = lower && LIMITS[lower.tag];
-  return html`<form class="swap choices" method="post" action="${personUrl(person.slug)}/ignore"><h2>Remind me about ${person.first}</h2>${owed.length > 0 && html`<p class="s">Still waiting on you: ${owed.map((f) => f.title).join(", ")}</p>`}
-<button name="for" value="week">In a week</button><button name="for" value="month">In a month</button>
+  return html`<form class="swap choices" method="post" action="${personUrl(person.slug)}/ignore"><h2>${person.name}</h2>${owed.length > 0 && html`<p class="s">Still waiting on you: ${owed.map((f) => f.title).join(", ")}</p>`}
+<button name="for" value="talked">We connected<span class="s">Sets last talked to today</span></button><button name="for" value="week">Remind me in a week</button><button name="for" value="month">Remind me in a month</button>
 ${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.letter} list<span class="s">${limit ? `Reminds you after ${limit} days` : "No more reminders"}</span></button>`}</form>`;
 }
 
@@ -249,6 +258,7 @@ function dayText(date: string): string {
 }
 
 export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, look: Look = "auto"): string {
+  const cities = new Set([...notes.people.values()].map((p) => slugOf(p.city)).filter(Boolean));
   const from = personUrl(person.slug);
   const company = employer(person);
   const followUps = showing(notes, today).filter((f) => f.person === person.slug);
@@ -292,7 +302,7 @@ ${links.length > 0 && html`<section class="panel"><h2>Closest to</h2><ul>${links
     return html`<li>${link.slug ? html`<a class="tie" href="${personUrl(link.slug)}">${inside}</a>` : html`<div class="tie">${inside}</div>`}</li>`;
   })}</ul></section>`}
 </div><div class="stack">
-${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map(positionRow)}</ul></section>`}
+${person.positions.length > 0 && html`<section class="panel"><h2>Work</h2><ul>${person.positions.map((position) => positionRow(position, cities))}</ul></section>`}
 ${known(contact).length > 0 && html`<section class="panel"><h2>Contact</h2><ul>${known(contact).map(([key, value]) => html`<li><div class="row"><span><span class="s">${key}</span>${value}</span></div></li>`)}</ul></section>`}
 </div></div>`);
 }
@@ -314,11 +324,12 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 </form>`, false);
 }
 
-function positionRow({ title, where, when, company }: Position): Html {
-  const inside = (place: Part) => html`<span><span class="t">${title}</span><span class="s">${place}</span></span><span class="tag">${when}</span>`;
-  if (!company) return html`<li><div class="row">${inside(where)}</div></li>`;
-  const named = where.startsWith(company.name) ? company.name : where;
-  return html`<li><a class="row" href="${companyUrl(company)}">${inside([html`<span class="company">${named}</span>`, where.slice(named.length)])}</a></li>`;
+/** The whole row opens the company, except a city that someone in your notes lives in, which opens that city. */
+function positionRow({ title, where, when, company }: Position, cities: Set<string>): Html {
+  const named = !company ? "" : where.startsWith(company.name) ? company.name : where;
+  const places = where.slice(named.length).split(", ").map((place, i) =>
+    [i > 0 && ", ", cities.has(slugOf(place)) ? html`<a class="company" href="${cityUrl(place)}">${place}</a>` : place]);
+  return html`<li><div class="row"><span><span class="t">${title}</span><span class="s">${company && html`<a class="company whole" href="${companyUrl(company)}">${named}</a>`}${places}</span></span><span class="tag">${when}</span></div></li>`;
 }
 
 const everyone = (notes: Notes): Person[] => {
@@ -357,6 +368,37 @@ export function cityPage(slug: string, notes: Notes, look: Look = "auto"): strin
 <h1>${city}</h1>
 ${peoplePanel("People", people, "Nobody you know is there now.")}`);
 }
+
+/** The people with one tag: a list, or friends or family. */
+export function listPage(tag: string, notes: Notes, look: Look = "auto"): string | undefined {
+  const list = LISTS.find((list) => list.tag === tag);
+  const title = list ? `${list.letter} list` : Object.hasOwn(TAGS, tag) ? TAGS[tag] : undefined;
+  if (!title) return undefined;
+  const people = everyone(notes).filter((person) => person.tags.includes(tag) && !hasDied(person))
+    .map((person) => personRow(person, [person.title, employer(person)?.name]));
+  return page(title, look, html`${topLine("/", "Back to Today", look, `/list/${tag}`)}
+<div><h1>${title}</h1>${list && html`<p class="s">${list.meaning}</p>`}</div>
+${peoplePanel("People", people, "Nobody yet.")}`);
+}
+
+/** One kind of date for everyone, the next to come first, a year ahead. */
+export function datesPage(kind: string, notes: Notes, today: string, look: Look = "auto"): string | undefined {
+  if (!Object.hasOwn(DATES, kind)) return undefined;
+  const title = DATES[kind as Kind];
+  const rows = occasions(notes.people.values(), today, 366).flatMap((day, n) => day.flatMap((occasion) => {
+    const { person } = occasion;
+    if (occasion.kind !== kind) return [];
+    // The page's title already says which kind it is.
+    const detail = occasionText(occasion).split(", ")[1] ?? "";
+    return html`<li><a class="row" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${detail && detail[0]!.toUpperCase() + detail.slice(1)}</span></span><span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
+  }));
+  return page(title, look, html`${topLine("/", "Back to Today", look, `/dates/${kind}`)}
+<h1>${title}</h1>
+<section class="panel">${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}</section>`);
+}
+
+export const browsePage = (look: Look = "auto"): string =>
+  page("Lists and dates", look, html`${topLine("/", "Back to Today", look, "/browse")}<h1>Lists and dates</h1>${BROWSE}`, false);
 
 /** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
 export function peoplePage(notes: Notes, typed = "", look: Look = "auto"): string {

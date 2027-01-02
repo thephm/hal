@@ -237,7 +237,7 @@ test("file names are safe, and ticking off changes only the done line", () => {
   assert.equal(fileNameFor(TODAY, "???"), TODAY);
   const note = "---\r\ntags: [follow-up] # mine\r\ndone:\r\ndue: 2026-12-31\r\n---\r\n\r\n# Call\r\ndone: not this\r\n";
   const done = withDate(note, "done", TODAY);
-  assert.equal(done, note.replace("done:\r\n", "").replace("2026-12-31\r\n---", "2026-12-31\r\ndone: 2026-12-31\r\n---"));
+  assert.equal(done, note.replace("done:\r\n", "done: 2026-12-31\r\n"));
   assert.equal(withDate(done, "done", undefined), note.replace("done:\r\n", ""));
   assert.throws(() => withDate("no frontmatter", "done", TODAY));
 });
@@ -470,7 +470,7 @@ test("a company page lists who is there now, then alumni", async () => {
   const names = (html: string) => [...html.matchAll(/href="\/person\/([^"]+)"/g)].map((m) => m[1]);
   const person = (await get("/person/priya-raman")).body;
   assert.match(person, /<a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
-  assert.match(person, /<a class="row" href="\/company\/clavius-consulting">/);
+  assert.match(person, /<a class="company whole" href="\/company\/clavius-consulting">Clavius Consulting<\/a>, <a class="company" href="\/city\/ottawa">Ottawa<\/a>/);
   const [now, before] = (await get("/company/monolith-telecom")).body.split(">Alumni<");
   assert.equal(names(now!).length, 16);
   assert.deepEqual(names(before!), ["arthur-bell"]);
@@ -491,4 +491,34 @@ test("a city page lists the people there", async () => {
   assert.deepEqual(names((await get("/city/ottawa")).body), ["marguerite-chen", "priya-raman"]);
   assert.equal((await get("/city/nowhere")).status, 404);
   assert.equal((await post("/look", { look: "dark", from: "/city/ottawa" })).headers.location, "/city/ottawa");
+});
+
+test("lists and dates can be browsed", async () => {
+  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tie|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const list = (await get("/list/alist")).body;
+  assert.match(list, /<h1>A list<\/h1>/);
+  assert.deepEqual(names(list), ["fiona-obrien", "rosa-delgado"]);
+  assert.ok(!names((await get("/list/friend")).body).includes("arthur-bell"));
+  const birthdays = (await get("/dates/birthday")).body;
+  // Sofia's is today, Luc's in five days; the others are in May and October.
+  assert.deepEqual(names(birthdays), ["sofia-marchetti", "luc-tremblay", "priya-raman", "fiona-obrien"]);
+  assert.match(birthdays, /Turning 38<.*?>Today</);
+  assert.deepEqual(names((await get("/dates/deathday")).body), ["arthur-bell"]);
+  for (const path of ["/list/person", "/list/constructor", "/dates/constructor", "/dates/wedding"]) assert.equal((await get(path)).status, 404, path);
+  for (const path of ["/browse", "/", "/people"]) assert.equal((await get(path)).status, 200);
+  for (const from of ["/browse", "/list/alist", "/dates/birthday"]) assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
+});
+
+test("saying you connected sets last_contact and ends the reminder", async () => {
+  const path = join(folder, "People", "ingrid-solberg", "Ingrid Solberg.md");
+  const original = await readFile(path, "utf8");
+  await post("/person/ingrid-solberg/ignore", { for: "week" });
+  assert.equal((await post("/person/ingrid-solberg/ignore", { for: "talked" })).headers.location, "/");
+  assert.equal(await readFile(path, "utf8"), original.replace("\n---\n\n#", "\nlast_contact: 2026-12-31\n---\n\n#"));
+  const page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /Last talked<\/span><span class="t">Today</);
+  assert.doesNotMatch(page, /No reminder until/);
+  assert.doesNotMatch((await get("/")).body, /reminder about Ingrid/);
+  assert.equal((await readNotes(folder, TODAY)).people.get("ingrid-solberg")!.lastContact, TODAY);
+  await writeFile(path, original);
 });

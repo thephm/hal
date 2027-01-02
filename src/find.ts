@@ -1,4 +1,5 @@
-// Finding someone by typing part of a name, in a panel that swipes in from either side.
+// Finding someone by typing part of a name, in a panel that swipes in from the right.
+// Swiping in from the left shows the lists and dates to browse instead.
 // `fold` and `rank` run on the server for the plain /people page, and are copied into the page for the panel.
 
 /** "Hélène O'Brien-Roy" becomes "helene obrien roy", so nobody has to type accents or punctuation. */
@@ -21,6 +22,7 @@ export const FIND_SCRIPT = `{
 const fold = ${fold};
 const rank = ${rank};
 const panel = document.querySelector(".finder");
+const filters = document.querySelector(".filters");
 const box = panel?.querySelector("input");
 const getPeople = async () => {
   const answer = await fetch("/people");
@@ -39,9 +41,7 @@ const filter = (form) => {
   list.scrollTop = 0;
 };
 let loading;
-const open = (side) => {
-  if (!panel || panel.open) return;
-  panel.dataset.side = side;
+const find = () => {
   box.value = "";
   panel.showModal();
   box.focus();
@@ -50,8 +50,9 @@ const open = (side) => {
   loading ??= getPeople().then((all) => { list.all = all; filter(box.form); }, () => { location.href = "/people"; });
 };
 addEventListener("click", (e) => {
-  if (panel && e.target.closest(".find")) { e.preventDefault(); e.stopImmediatePropagation(); open("right"); }
-  else if (e.target === panel || e.target.closest(".finder a, .finder .close")) panel.close();
+  if (panel && e.target.closest(".find")) { e.preventDefault(); e.stopImmediatePropagation(); find(); }
+  else if (e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); panel.close(); filters.showModal(); }
+  else if (e.target.matches(".side") || e.target.closest(".side a, .side .close")) e.target.closest(".side").close();
 });
 addEventListener("input", (e) => { if (e.target.form?.matches(".search")) filter(e.target.form); });
 addEventListener("submit", (e) => {
@@ -60,7 +61,7 @@ addEventListener("submit", (e) => {
   e.stopImmediatePropagation();
   if (e.target.q.value.trim()) e.target.parentElement.querySelector(".people li:not([hidden]) a")?.click();
 });
-addEventListener("pagehide", () => panel?.close());
+addEventListener("pagehide", () => { panel?.close(); filters?.close(); });
 let from;
 addEventListener("touchstart", (e) => {
   const { clientX: x, clientY: y } = e.touches[0];
@@ -71,7 +72,9 @@ addEventListener("touchend", (e) => {
   const { clientX, clientY } = e.changedTouches[0], x = clientX - from.x, y = clientY - from.y, slow = e.timeStamp - from.at > 700;
   from = undefined;
   if (slow || Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(y)) return;
-  if (!panel.open) open(x > 0 ? "left" : "right");
-  else if (x > 0 === (panel.dataset.side === "right")) panel.close();
+  const shown = [panel, filters].find((side) => side.open);
+  if (shown) { if (x > 0 === (shown === panel)) shown.close(); }
+  else if (x > 0) filters.showModal();
+  else find();
 });
 }`;

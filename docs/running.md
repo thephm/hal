@@ -17,11 +17,13 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL writes files in the `Follow-ups` folder. In a person's note it changes only three things: the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
+HAL writes files in the `Follow-ups` folder. In a person's note it changes only four things: the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, `last_contact` when you say you connected, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 The button at the top of every page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
-To find someone, swipe left or right on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
+To browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
+
+To find someone, swipe left on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
 
 ## What it reads
 
@@ -29,11 +31,11 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 
 - **Last talked** is the newest dated file, or `last_contact` if that is later.
 - **Losing touch** lists people past their limit, the most overdue first and up to 30 of them: `family` 30 days, `alist` 45, `blist` 120, and `friend` 60 for a friend who isn't on a list. The `clist` to `flist` lists have no reminders. A `keep_in_touch: 14` field on a person sets their own limit. Nobody else is listed, and neither is anyone with a `deathday` or tagged `ex`, `deceased`, `avoid`, `dislike`, `arch-nemesis` or `flist`. The line under a card is yellow past the limit and red past twice the limit.
-- **The cross on a card** puts off that reminder for a week or a month, which saves `snoozed_until: 2027-01-08` in their note, or moves them down a list. Follow-ups for them still show. Undo it from their page.
+- **The cross on a card** puts off that reminder for a week or a month, which saves `snoozed_until: 2027-01-08` in their note, or moves them down a list. "We connected" sets `last_contact` to today. Follow-ups for them still show. Undo it from their page.
 - **Pictures** are the first image under the person's heading, such as `![[media/fiona-obrien.jpg]]`. Without one, HAL looks for a file named after their slug, such as `fiona-obrien.jpg`, beside the note, in a `media` folder or in `Attachments`. JPG, JPEG, PNG, WebP and GIF work. HAL sends the phone a small copy and leaves the original alone.
 - **The dates** go five weeks ahead. Anything late counts under today.
 - **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
-- **Cities** come from `city` on a person. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
+- **Cities** come from `city` on a person. A city named under `## Positions` is a link too, when someone in your notes lives there. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
 - **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 

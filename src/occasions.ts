@@ -20,7 +20,8 @@ export function monthDay(text: string): { day: string; year?: number } | undefin
 export function occasions(people: Iterable<Person>, today: string, days: number): Occasion[][] {
   const found: Occasion[][] = Array.from({ length: days }, () => []);
   const slots = new Map<string, number>();
-  for (let n = 0; n < days; n++) {
+  // Counting back, so that over a whole year today wins over the same date next year.
+  for (let n = days - 1; n >= 0; n--) {
     const date = addDays(today, n);
     slots.set(date.slice(5), n);
     // In other years, February 29 is kept on the 28th.
