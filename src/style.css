@@ -30,6 +30,8 @@ main{max-width:1060px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) m
 .late{color:var(--late)}.soon{color:var(--soon)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:9px 0;border-bottom:1px solid var(--line)}
 li:last-child>.row{border-bottom:0}
+/* The years sit on the same line as the company. */
+.job{display:grid;grid-template-columns:1fr auto;align-content:center;align-items:last baseline}
 .grow{flex:1 1 auto}
 a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:center}
 .empty{padding:14px 0;color:var(--soft)}

@@ -407,7 +407,7 @@ function positionRow({ title, where, when, company }: Position, cities: Set<stri
   const named = !company ? "" : where.startsWith(company.name) ? company.name : where;
   const places = where.slice(named.length).split(", ").map((place, i) =>
     [i > 0 && ", ", cities.has(slugOf(place)) ? html`<a class="company" href="${cityUrl(place)}">${place}</a>` : place]);
-  return html`<li><div class="row"><span><span class="t">${title}</span><span class="s">${company && html`<a class="company whole" href="${companyUrl(company)}">${named}</a>`}${places}</span></span><span class="tag">${when}</span></div></li>`;
+  return html`<li><div class="row job"><span><span class="t">${title}</span><span class="s">${company && html`<a class="company whole" href="${companyUrl(company)}">${named}</a>`}${places}</span></span><span class="tag">${when}</span></div></li>`;
 }
 
 const everyone = (notes: Notes): Person[] => {
