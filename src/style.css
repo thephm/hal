@@ -64,14 +64,16 @@ dialog::backdrop{background:#0008}
 .filters .stack{padding-bottom:16px}
 .looks{flex:none}
 .top nav{flex:1 1 auto;min-width:0}
-/* One line: a long trail scrolls sideways and starts at its end. */
+/* One line: names shorten to fit, those between Home and here first. Opened with its "…", the whole trail scrolls sideways. */
 .crumbs{display:flex;align-items:center;margin:0 0 0 -8px;padding:0;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
 .crumbs::-webkit-scrollbar{display:none}
-.crumbs li{flex:none;display:flex;align-items:center;color:var(--soft)}
-.crumbs li+li::before{content:"";width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:-2px}
-.crumbs a{display:flex;align-items:center;min-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
-.crumbs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.crumbs [aria-current]::before{margin-right:8px}
+.crumbs li{flex:0 1000000 auto;min-width:0;display:flex;align-items:center;color:var(--soft)}
+.crumbs li[hidden]{display:none}
+.crumbs li:first-child,.crumbs li:has(button),.crumbs.unfolded li{flex:none}
+.crumbs li:not(:last-child)::after{content:"";flex:none;width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 2px 0 -2px}
+.crumbs a,.crumbs button{overflow:hidden;text-overflow:ellipsis;line-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
+.crumbs button{min-width:36px;border:0;background:none;font-family:inherit;font-size:inherit}
+.crumbs [aria-current]{display:block;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
 .finder .back{flex:none}
 .finder .search{margin-right:48px}
 .finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
@@ -105,6 +107,10 @@ dialog::backdrop{background:#0008}
 /* Drawn as a background, since a border would curl up at the round corners. */
 .late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
 .touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;padding-top:8px}
+.cards .tile{display:flex;flex-direction:column;align-items:center;text-align:center;height:100%;padding:14px 4px}
+.cards .face{width:64px;height:64px;margin-bottom:8px;font-size:21px}
+.cards .t{font-weight:600;line-height:1.25}
 .top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
 .back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
@@ -150,14 +156,16 @@ legend{padding:0 0 6px;font-weight:500}
 .chip{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:min(1em,4vw);white-space:nowrap;border-radius:6px;background:var(--raised);cursor:pointer}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--fill);color:var(--on-fill);font-weight:600}
-.save{min-height:48px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
+.end{display:flex;gap:8px}
+.drop{flex:none;display:flex;align-items:center;padding:0 20px;border-radius:6px;background:var(--raised);font-weight:600}
+.save{flex:1 1 auto;min-height:48px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
 /* The list tile, and the choices that open below it, over the page. */
 .pick{position:relative;flex:0 0 auto;padding:0}
 .pick summary{height:100%;padding:14px 12px;text-align:center;border-radius:8px;cursor:pointer;list-style:none}
 .pick summary svg{width:12px;height:12px;margin-left:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Edged and lettered in the colour of the list. */
 .on{box-shadow:inset 0 0 0 2px var(--list)}
-.on summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list)}
+.pick summary .t{font-size:25px;line-height:22px;font-weight:700;color:var(--list,var(--blue))}
 summary::-webkit-details-marker{display:none}
 .pick form{position:absolute;z-index:1;top:calc(100% + 4px);right:0;width:min(316px,calc(100vw - 2*var(--side)));padding:6px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:0 8px 24px #0006}
 .pick button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:5px 8px;border-radius:6px;text-align:left;font-size:15px}
@@ -216,3 +224,7 @@ main{padding:32px 32px 96px;gap:18px}
 [data-look=reading] .s,[data-look=reading] .tag{font-size:15px}
 [data-look=reading] .notes li{font-size:18px;line-height:1.5}
 [data-look=reading] .week,[data-look=reading] .actions{font-size:15px}
+/* This type is wide, and the three tiles share one line. */
+[data-look=reading] .facts{gap:6px;font-size:15px}
+[data-look=reading] .facts .tile:not(.pick),[data-look=reading] .pick summary{padding-inline:9px}
+[data-look=reading] .facts .tile>.s,[data-look=reading] .pick summary .s{font-size:14px}

@@ -19,7 +19,10 @@ export const trailTo = (left: Spot | undefined, url: string, jump = false): Stop
   return at < 0 ? route.slice(-50) : route.slice(0, at);
 };
 
-/** Puts the trail between Home and the page itself, and scrolls to the end when it is too long to fit. */
+/**
+ * Puts the trail between Home and the page itself. Long names shorten to fit. When that would leave too little of them,
+ * the oldest steps fold into a "…" that shows the whole trail, which then scrolls sideways.
+ */
 export const CRUMBS_SCRIPT = `const fillCrumbs = (trail) => {
   const list = document.querySelector(".crumbs");
   if (!list) return;
@@ -31,7 +34,23 @@ export const CRUMBS_SCRIPT = `const fillCrumbs = (trail) => {
     return step;
   });
   list.replaceChildren(list.firstElementChild, ...steps, list.lastElementChild);
-  list.scrollLeft = list.scrollWidth;
+  const cramped = () => steps.some((step) => !step.hidden && step.firstChild.clientWidth < Math.min(76, step.firstChild.scrollWidth));
+  const more = document.createElement("li"), all = document.createElement("button");
+  all.type = "button";
+  all.textContent = "…";
+  all.ariaLabel = "Show the whole trail";
+  const unfold = () => { more.remove(); steps.forEach((step) => { step.hidden = false; }); };
+  all.onclick = () => { unfold(); list.classList.add("unfolded"); steps[0].firstChild.focus(); };
+  more.append(all);
+  const fold = () => {
+    if (list.classList.contains("unfolded")) return;
+    unfold();
+    if (cramped()) list.firstElementChild.after(more);
+    for (const step of steps) if (cramped()) step.hidden = true;
+  };
+  fold();
+  // Again once the phone is turned or the letters change size.
+  onresize = fold;
 };`;
 
 // Each page keeps its trail in the browser's history, so the phone's own Back button and the trail always agree.
@@ -62,7 +81,7 @@ fillCrumbs(me.trail);
 addEventListener("pageshow", (e) => { if (e.persisted) old() ? again() : keep(); });
 addEventListener("submit", (e) => { if (!e.target.matches(".search")) sessionStorage.changed = Date.now(); }, true);
 addEventListener("click", (e) => {
-  const link = e.target.closest(".crumbs a");
+  const link = e.target.closest(".crumbs a,.drop");
   if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
   // Going back in the browser's history returns to the same place on the page.
   const stop = me.trail.find((stop) => stop.url === link.getAttribute("href"));

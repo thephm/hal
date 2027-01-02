@@ -23,7 +23,7 @@ The button at the top of every page switches the look: light, dark, then reading
 
 To browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
 
-The trail at the top of a page starts at Today, the house, and shows the pages you came through. Anything picked from a side panel (a list, dates or a search) starts a new trail. Tap any of them to go back there. The phone's Back button closes an open panel, or else goes back a page.
+The trail at the top of a page starts at Home, which is Today, and shows the pages you came through. When they don't fit, the oldest fold into a "…": tap it to see them all. Anything picked from a side panel (a list, dates or a search) starts a new trail. Tap any of them to go back there. The phone's Back button closes an open panel, or else goes back a page.
 
 To find someone, swipe left on any page, or tap the magnifying glass, then type any part of their name, job, employer or city. Names come first, accents don't matter, and Enter opens the first one. Swipes on the dates and on Losing touch scroll those instead.
 

@@ -306,13 +306,12 @@ test("Losing touch lists everyone up to a limit, and says how many there are", (
 test("changing a list touches only that tag", () => {
   const wrap = (tags: string, nl = "\n") => ["---", "first_name: A", ...tags.split("\n"), "birthday: 05-14 # keep", "---", "", "#alist is not a tag here", ""].join(nl);
   const block = "tags:\n  - person\n  - blist\n  - friend";
-  const cases: [string, string | undefined, string][] = [
+  const cases: [string, string, string][] = [
     [block, "alist", "tags:\n  - person\n  - alist\n  - friend"],
-    [block, undefined, "tags:\n  - person\n  - friend"],
+    ["tags:\n  - blist\n  - person\n  - alist\n  - friend", "clist", "tags:\n  - clist\n  - person\n  - friend"],
     ["tags:\n- person\n- friend", "clist", "tags:\n- person\n- friend\n- clist"],
     ["tags: [person, blist, friend]", "flist", "tags: [person, flist, friend]"],
-    ["tags: [person, blist, friend]", undefined, "tags: [person, friend]"],
-    ["tags: [alist, blist, person]", undefined, "tags: [person]"],
+    ["tags: [alist, blist, person]", "clist", "tags: [clist, person]"],
     ["tags: [person, alist, friend, blist]", "clist", "tags: [person, clist, friend]"],
     ["tags: [person]", "alist", "tags: [person, alist]"],
     ["tags: person, blist", "alist", "tags: person, alist"],
@@ -320,7 +319,7 @@ test("changing a list touches only that tag", () => {
   ];
   for (const [from, list, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withList(wrap(from, nl), list), wrap(to, nl), `${from} to ${list}`);
   // The tags may also be the last field.
-  assert.equal(withList("---\na: 1\ntags:\n  - person\n  - blist\n---\nhi", undefined), "---\na: 1\ntags:\n  - person\n---\nhi");
+  assert.equal(withList("---\na: 1\ntags:\n  - alist\n  - person\n  - blist\n---\nhi", "clist"), "---\na: 1\ntags:\n  - clist\n  - person\n---\nhi");
   assert.equal(withList("---\ntags:\n  - person\n---\nhi", "alist"), "---\ntags:\n  - person\n  - alist\n---\nhi");
   assert.throws(() => withList("---\na: 1\n---\n", "alist"));
 });
@@ -335,9 +334,10 @@ test("someone can be moved between lists, and off Losing touch", async () => {
   assert.match((await get("/person/henry-whitlock")).body, /aria-pressed="true" aria-label="F list"/);
   assert.doesNotMatch((await get("/")).body, /aria-label="Put off the reminder about Henry Whitlock"/);
   assert.equal(await readFile(path, "utf8"), original.replace("- blist", "- flist"));
-  await post("/person/henry-whitlock/list", { list: "" });
-  assert.match((await get("/person/henry-whitlock")).body, /aria-label="List: none. Change it"/);
-  assert.equal((await post("/person/henry-whitlock/list", { list: "friend" })).status, 404);
+  // Nobody has chosen one for Kenji yet.
+  assert.match((await get("/person/kenji-watanabe")).body, /aria-label="List: none. Change it"[^]*?<span class="t">\?<\/span>/);
+  // Everyone is on a list, so there is no way to take someone off them all.
+  for (const list of ["", "friend"]) assert.equal((await post("/person/henry-whitlock/list", { list })).status, 404);
   assert.equal((await post("/person/henry-whitlock/list", { list: "alist" }, { origin: "http://evil.example" })).status, 403);
   await post("/person/henry-whitlock/list", { list: "blist" });
   assert.deepEqual((await readdir(join(folder, "People", "henry-whitlock"))).filter((name) => !name.endsWith(".md") && name !== "media"), []);
@@ -484,7 +484,7 @@ test("a company page lists who is there now, then alumni", async () => {
 
 test("a city page lists the people there", async () => {
   assert.match((await get("/person/gareth-pugh")).body, /<a class="company" href="\/city\/st-johns">St. John&#39;s<\/a>/);
-  const names = (html: string) => [...html.matchAll(/class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const names = (html: string) => [...html.matchAll(/class="tile" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
   const montreal = await get("/city/montreal");
   assert.match(montreal.body, /<h1>Montréal<\/h1>/);
   assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
@@ -495,10 +495,10 @@ test("a city page lists the people there", async () => {
 });
 
 test("lists and dates can be browsed", async () => {
-  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tie|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tile|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
   const list = (await get("/list/alist")).body;
   assert.match(list, /<h1>A list<\/h1>/);
-  assert.deepEqual(names(list), ["fiona-obrien", "rosa-delgado"]);
+  assert.deepEqual(names(list), ["fiona-obrien", "ingrid-solberg", "luc-tremblay", "oluwaseun-adeyemi", "rosa-delgado"]);
   assert.ok(!names((await get("/list/friend")).body).includes("arthur-bell"));
   const birthdays = (await get("/dates/birthday")).body;
   // Sofia's is today, Luc's in five days; the others are in May and October.
