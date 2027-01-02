@@ -62,7 +62,7 @@ fillCrumbs(me.trail);
 addEventListener("pageshow", (e) => { if (e.persisted) old() ? again() : keep(); });
 addEventListener("submit", (e) => { if (!e.target.matches(".search")) sessionStorage.changed = Date.now(); }, true);
 addEventListener("click", (e) => {
-  const link = e.target.closest(".crumbs a");
+  const link = e.target.closest(".crumbs a,.drop");
   if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
   // Going back in the browser's history returns to the same place on the page.
   const stop = me.trail.find((stop) => stop.url === link.getAttribute("href"));

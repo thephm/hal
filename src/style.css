@@ -150,7 +150,9 @@ legend{padding:0 0 6px;font-weight:500}
 .chip{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:min(1em,4vw);white-space:nowrap;border-radius:6px;background:var(--raised);cursor:pointer}
 .chip input{position:absolute;opacity:0;width:0}
 .chip:has(:checked){background:var(--fill);color:var(--on-fill);font-weight:600}
-.save{min-height:48px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
+.end{display:flex;gap:8px}
+.drop{flex:none;display:flex;align-items:center;padding:0 20px;border-radius:6px;background:var(--raised);font-weight:600}
+.save{flex:1 1 auto;min-height:48px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
 /* The list tile, and the choices that open below it, over the page. */
 .pick{position:relative;flex:0 0 auto;padding:0}
 .pick summary{height:100%;padding:14px 12px;text-align:center;border-radius:8px;cursor:pointer;list-style:none}

@@ -358,7 +358,7 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 <label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
-<button class="save">Save follow-up</button>
+<div class="end"><button class="save">Save follow-up</button><a class="drop" href="${url}">Cancel</a></div>
 </form>`, false);
 }
 
