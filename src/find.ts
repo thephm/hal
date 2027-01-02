@@ -112,11 +112,19 @@ addEventListener("touchstart", (e) => {
   from = e.touches.length === 1 && !e.target.closest(".week,.touch,.crumbs,.sheet,input") && !(visualViewport?.scale > 1.05) && { x, y, at: e.timeStamp };
 }, { passive: true });
 addEventListener("touchend", (e) => {
-  if (!panel || !from) return;
+  if (!from) return;
   const { clientX, clientY } = e.changedTouches[0], x = clientX - from.x, y = clientY - from.y, slow = e.timeStamp - from.at > 700;
   from = undefined;
   if (slow || Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(y)) return;
   const shown = document.querySelector(".side[open]");
+  // Settings came from the left, so a swipe to the left puts it away: back to the page it was opened from.
+  if (document.querySelector("[data-leave]")) {
+    if (x > 0) return;
+    if (history.length > 1) history.back();
+    else location.href = "/";
+    return;
+  }
+  if (!panel) return;
   if (shown) { if (x > 0 === (shown !== filters)) shown.close(); }
   else if (x > 0) filters.showModal();
   else find();

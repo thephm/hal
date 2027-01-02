@@ -117,9 +117,19 @@ const CROSS = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 
 /** What can be browsed: people by tag, and the year's dates by kind. */
 const TAGS: Record<string, string> = { friend: "Friends", family: "Family" };
 const DATES: Record<Kind, string> = { birthday: "Birthdays", anniversary: "Anniversaries", deathday: "Death days" };
+const MENU_ICONS: Record<string, string> = {
+  friend: "M9 4a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20M15.5 4.3a3.5 3.5 0 0 1 0 6.4M18 13.2a6.5 6.5 0 0 1 3.5 5.3V20",
+  family: "M7 3.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M17 3.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 12.2a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 1 0 0-4.4M2 18v-1a5 5 0 0 1 6-4.9M22 18v-1a5 5 0 0 0-6-4.9M8 21a4 4 0 0 1 8 0",
+  birthday: "M4 20.5v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M2.5 20.5h19M4 16q2 2 4 0t4 0t4 0t4 0M8 11.5V8M12 11.5V8M16 11.5V8M8 4.8v.1M12 4.8v.1M16 4.8v.1",
+  anniversary: "M8.5 9a5.75 5.75 0 1 0 0 11.5a5.75 5.75 0 1 0 0-11.5M15.5 9a5.75 5.75 0 1 0 0 11.5a5.75 5.75 0 1 0 0-11.5M6.5 3.5h4L8.5 6.5z",
+  deathday: "M6 20.5V9.5a6 6 0 0 1 12 0v11M3 20.5h18M12 7.5v7M9.5 10h5",
+  settings: "M10.3 5.2L10.5 2.3L13.5 2.3L13.7 5.2L15.6 6.0L17.8 4.1L19.9 6.2L18.0 8.4L18.8 10.3L21.7 10.5L21.7 13.5L18.8 13.7L18.0 15.6L19.9 17.8L17.8 19.9L15.6 18.0L13.7 18.8L13.5 21.7L10.5 21.7L10.3 18.8L8.4 18.0L6.2 19.9L4.1 17.8L6.0 15.6L5.2 13.7L2.3 13.5L2.3 10.5L5.2 10.3L6.0 8.4L4.1 6.2L6.2 4.1L8.4 6.0zM12 8.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4",
+};
+const menuRow = (url: string, id: string, name: string): Html =>
+  html`<li><a class="row" href="${url}"><span class="t">${name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MENU_ICONS[id]!}"/></svg></a></li>`;
 const browseRows = (base: string, names: Record<string, string>): Html =>
-  html`<ul>${Object.entries(names).map(([id, name]) => html`<li><a class="row" href="/${base}/${id}"><span class="t">${name}</span></a></li>`)}</ul>`;
-const SETTINGS = html`<section class="panel"><ul><li><a class="row" href="/settings"><span class="t">Settings</span></a></li></ul></section>`;
+  html`<ul>${Object.entries(names).map(([id, name]) => menuRow(`/${base}/${id}`, id, name))}</ul>`;
+const SETTINGS = html`<section class="panel"><ul>${menuRow("/settings", "settings", "Settings")}</ul></section>`;
 const BROWSE = html`<section class="panel"><h2>Lists</h2><div class="letters">${LISTS.map((list) => html`<a class="${list.tag}" href="/list/${list.tag}" aria-label="${list.letter} list">${list.letter}</a>`)}</div>${browseRows("list", TAGS)}</section>
 <section class="panel"><h2>Coming up</h2>${browseRows("dates", DATES)}</section>
 ${SETTINGS}`;
@@ -491,7 +501,7 @@ ${rows.length ? html`<ul class="cards">${rows}</ul>` : html`<p class="empty">Non
 export const browsePage = (view: View = PLAIN): string =>
   page("Menu", view, html`${topLine("Menu", view, "/browse")}<h1>Menu</h1>${BROWSE}`, false);
 
-/** The colour, and what to leave off each page. Each tap is saved at once, for this browser only. */
+/** The colour, and what to leave off each page. It comes from the menu on the left, so a swipe to the left leaves it. Each tap is saved at once, for this browser only. */
 export function settingsPage(view: View = PLAIN): string {
   const colours = (Object.entries(ACCENTS) as [Accent, string][]).map(([id, name]) =>
     html`<button name="accent" value="${id}" aria-pressed="${id === view.accent ? "true" : "false"}"><span class="dot" data-accent="${id}">${id === view.accent && "✓"}</span>${name}</button>`);
@@ -502,7 +512,7 @@ export function settingsPage(view: View = PLAIN): string {
     })}</ul></section>`);
   return page("Settings", view, html`${topLine("Settings", view, "/settings")}
 <div><h1>Settings</h1><p class="s">Saved for this phone or computer only.</p></div>
-<form class="swap stack" method="post" action="/settings"><section class="panel"><h2>Colour</h2><div class="colours">${colours}</div></section>
+<form class="swap stack" method="post" action="/settings" data-leave><section class="panel"><h2>Colour</h2><div class="colours">${colours}</div></section>
 <div class="columns">${parts}</div></form>`, false);
 }
 

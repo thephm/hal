@@ -76,6 +76,7 @@ dialog[open]::backdrop{background:#0008}
 .filters>div{overflow-y:auto}
 .filters h2{flex:none;line-height:48px;padding:0}
 .filters .stack{padding-bottom:16px}
+.stack .row svg{flex:none;width:24px;height:24px;fill:none;stroke:var(--soft);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .looks{flex:none}
 .top nav{flex:1 1 auto;min-width:0}
 /* One line: names shorten to fit, those between Home and here first. Opened with its "…", the whole trail scrolls sideways. */
@@ -228,12 +229,11 @@ summary::-webkit-details-marker{display:none}
 .traits .long li:nth-child(n+9):not(.new){display:none}
 .traits:has(.more[open]) li:nth-child(n+9){display:block}
 .traits .more[open] span:first-child,.traits .more:not([open]) span:last-child{display:none}
-.add button,.new a{--green:light-dark(#0a6b36,#7ccfa0);--tint:color-mix(in srgb,var(--green) 15%,var(--panel))}
-.traits .new>a{background:var(--tint);font-weight:600;color:var(--green)}
+.traits .new>a{background:var(--fill);font-weight:600;color:var(--on-fill)}
 .add{display:flex;gap:8px;padding:6px 0}
 .add input{flex:1 1 0;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);font-size:16px}
 .add input::placeholder{color:var(--soft)}
-.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--tint);color:var(--green);font-weight:600}
+.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--fill);color:var(--on-fill);font-weight:600}
 .lookup .add{margin-right:42px}
 .lookup .add+form{flex:1;min-height:0;display:flex;flex-direction:column}
 .lookup .options{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain;margin:4px -16px 0;padding:0 16px 16px}

@@ -21,7 +21,7 @@ HAL writes files in the `Follow-ups` folder. In a person's note it changes only 
 
 The button at the top of every page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
-**Settings** is at the bottom of the menu that a swipe to the right opens. It changes the colour of links and buttons (purple, blue, teal or rose) and turns off parts of Today and of a person's page. This only hides them: nothing changes in your notes. Each browser remembers its own settings.
+**Settings** is at the bottom of the menu that a swipe to the right opens. It changes the colour of links and buttons (purple, blue, teal or rose) and turns off parts of Today and of a person's page. This only hides them: nothing changes in your notes. Swipe left to leave it. Each browser remembers its own settings.
 
 To open the menu and browse your lists, or the birthdays, anniversaries and death days of the year ahead, swipe right on any page.
 

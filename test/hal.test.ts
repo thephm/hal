@@ -457,7 +457,8 @@ test("settings: the colour, and what each page shows", async () => {
   assert.match(settings, /aria-checked="false" name="show" value="skills"/);
   assert.match(settings, /aria-checked="true" name="hide" value="interests"/);
   assert.match((await at("/", 'accent="><script>')).body, /data-accent="purple"/);
-  assert.match((await at("/browse")).body, /href="\/settings"/);
+  assert.match(settings, /data-leave/);
+  assert.match((await at("/browse")).body, /href="\/settings"><span class="t">Settings<\/span><svg/);
 
   const chosen = (sent: Record<string, string>, cookie = "") => post("/settings", sent, { cookie });
   const set = async (sent: Record<string, string>, cookie = "") => ((await chosen(sent, cookie)).headers["set-cookie"] as string[]).map((c) => c.split(";")[0]);
