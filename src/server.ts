@@ -9,13 +9,13 @@ import { gzipSync } from "node:zlib";
 import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
-import { addFollowUp, addItems, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze, setTalked } from "./write.ts";
+import { addFollowUp, addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setList, setSnooze, setTalked } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
 import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage, traitPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
-import { isTrait, MAX_TRAIT, newTraits, type Trait } from "./traits.ts";
+import { isTrait, MAX_TRAIT, newTraits, type Trait, traitKey } from "./traits.ts";
 
 const REREAD_AFTER = 60_000;
 const require = createRequire(import.meta.url);
@@ -188,6 +188,12 @@ export async function createApp(folder: string, today: () => string = localToday
       if (typed.length > MAX_TRAIT) return void response.writeHead(413, HEADERS).end();
       await change(async () => {
         const person = notes.people.get(learning.slug);
+        const gone = traitKey(field("remove"));
+        if (person && gone) {
+          await removeItem(person.path, trait, gone);
+          person[trait] = person[trait].filter((name) => traitKey(name) !== gone);
+          return;
+        }
         const added = person ? newTraits(typed, person, trait, notes) : [];
         if (!person || !added.length) return;
         await addItems(person.path, trait, added);

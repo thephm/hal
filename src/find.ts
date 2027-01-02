@@ -69,9 +69,20 @@ const lookUp = (link) => {
   const menu = document.getElementById(link.dataset.lookup), list = menu.querySelector(".options");
   menu.querySelector("input").value = "";
   menu.showModal();
-  if (list.all) return narrow(menu);
-  getRows(link.getAttribute("href"), ".options li").then((all) => { list.all = all; narrow(menu); }, () => { location.href = link.href; });
+  if (list.all) narrow(menu);
+  if (list.all && !list.old) return;
+  getRows(link.getAttribute("href"), ".options li").then((all) => { list.all = all; list.old = false; narrow(menu); }, () => { location.href = link.href; });
 };
+addEventListener("removed", ({ target: cross }) => {
+  const row = cross.closest("li"), add = document.createElement("button");
+  add.name = "name";
+  add.value = cross.value;
+  add.textContent = row.textContent;
+  row.replaceChildren(add);
+  add.focus({ preventScroll: true });
+  // The next time it opens, the row is back in its place from A to Z.
+  row.parentElement.old = true;
+});
 // A tap anywhere else closes the menu of lists.
 addEventListener("click", (e) => {
   if (!e.target.isConnected) return;

@@ -51,13 +51,27 @@ addEventListener("submit", async (e) => {
       dispatchEvent(new Event("resize"));
       return $(".look button").focus({ preventScroll: true });
     }
+    if (e.submitter?.name === "remove") {
+      // The menu stays open, and a tap on the row puts it back.
+      const both = fresh.querySelectorAll(".traits");
+      document.querySelectorAll(".traits").forEach((old, i) => {
+        const now = both[i], more = now.querySelector("details");
+        if (more) more.open = !!old.querySelector("details[open]");
+        old.replaceWith(now);
+      });
+      return e.submitter.dispatchEvent(new Event("removed", { bubbles: true }));
+    }
     const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
     fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
     document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
     (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
-  } catch { form.submit(); }
+  } catch {
+    // Sending it the plain way leaves out which button was pressed.
+    if (e.submitter?.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: e.submitter.name, value: e.submitter.value }));
+    form.submit();
+  }
 });
 }`;
 const SCRIPTS = `${SCRIPT}
@@ -276,15 +290,17 @@ const addText = (trait: Trait) => `Add ${trait === "skills" ? "a" : "an"} ${TRAI
 const traitForm = (trait: Trait, person: Person): Html =>
   html`<form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${addText(trait)}" placeholder="${addText(trait)}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" autofocus required><button>Save</button></form>`;
 
-/** Every skill or interest in the notes, A to Z, to add one to a person. The menu on their page reads its rows from here. */
+/** Every skill or interest in the notes, A to Z, to add one to a person or remove one of theirs. The menu on their page reads its rows from here. */
 export function addTraitPage(trait: Trait, person: Person, notes: Notes, look: Look = "auto"): string {
   const mine = new Set(person[trait].map(traitKey));
   const byName = new Intl.Collator("en");
   const all = [...countTraits(notes.people.values(), trait)].map(([key, { name }]) => ({ key, name, words: traitWords(name) })).sort((a, b) => byName.compare(a.words, b.words));
   const title = addText(trait);
+  // Their own come first, so that one of them can be removed without looking through hundreds.
+  const rows = [...all.filter(({ key }) => mine.has(key)), ...all.filter(({ key }) => !mine.has(key))];
   return page(title, look, html`${topLine(title, look, `${personUrl(person.slug)}/${trait}`, { pass: true, parent: person })}
 <h1>${title}</h1>${traitForm(trait, person)}
-<form method="post" action="${personUrl(person.slug)}/${trait}"><ul class="options">${all.map(({ key, name, words }) => html`<li data-name="${fold(words)}">${mine.has(key) ? html`<span>${words}<span class="tag">Added</span></span>` : html`<button name="name" value="${name}">${words}</button>`}</li>`)}</ul></form>`, false);
+<form method="post" action="${personUrl(person.slug)}/${trait}"><ul class="options">${rows.map(({ key, name, words }) => html`<li data-name="${fold(words)}">${mine.has(key) ? html`<span>${words}</span><button class="remove" name="remove" value="${key}" aria-label="Remove ${words}">${CROSS}</button>` : html`<button name="name" value="${name}">${words}</button>`}</li>`)}</ul></form>`, false);
 }
 
 /** A person's skills or interests. One that someone else has too is a link to everyone with it. */
