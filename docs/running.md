@@ -17,7 +17,7 @@ Then open http://localhost:3000. Everyone you see is made up: with no notes fold
 
 HAL has no sign-in yet. With `HAL_HOST=0.0.0.0`, anyone on the network can open it, so use that only with the made-up people for now.
 
-HAL writes files in the `Follow-ups` folder. In a person's note it changes only four things: the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, `last_contact` when you say you connected, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
+HAL writes files in the `Follow-ups` folder. In a person's note it changes only five things: the `alist` to `flist` tag when you move them to another list, `snoozed_until` when you put off a reminder, `last_contact` when you say you connected, a new entry in `skills` or `interests` when you add one, and a new bullet at the top of `## Notes` when you add a note. If it can't be sure nothing else would change, it doesn't save. It re-reads everything in the background, at most once a minute, when a page is opened.
 
 The button at the top of every page switches the look: light, dark, then reading (a warm page with bigger type). Until it is first tapped, HAL follows the device. Each browser remembers its own choice.
 
@@ -37,6 +37,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Pictures** are the first image under the person's heading, such as `![[media/fiona-obrien.jpg]]`. Without one, HAL looks for a file named after their slug, such as `fiona-obrien.jpg`, beside the note, in a `media` folder or in `Attachments`. JPG, JPEG, PNG, WebP and GIF work. HAL sends the phone a small copy and leaves the original alone.
 - **The dates** go five weeks ahead. Anything late counts under today.
 - **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
+- **Skills and interests** come from `skills` and `interests` on a person. One that somebody else living has too is a link to everyone with it. A new one is saved in lower case with hyphens, or the way another person already has it, and a comma adds several at once.
 - **Cities** come from `city` on a person. A city named under `## Positions` is a link too, when someone in your notes lives there. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
 - **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.

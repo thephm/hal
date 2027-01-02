@@ -9,6 +9,7 @@ import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
 import { TRAIL_SCRIPT } from "./trail.ts";
+import { countTraits, MAX_TRAIT, type Trait, traitKey, TRAITS, traitWords } from "./traits.ts";
 import { MAX_NOTE, MAX_TITLE } from "./write.ts";
 
 const STYLE = readFileSync(new URL("style.css", import.meta.url), "utf8").replace(/\n/g, "");
@@ -31,6 +32,10 @@ if (week && day) {
 addEventListener("click", (e) => {
   if (e.target.closest(".week a")) try { sessionStorage.week = $(".week").scrollLeft; } catch {}
 });
+addEventListener("click", (e) => {
+  const plus = e.target.closest(".plus summary")?.parentElement;
+  if (plus) setTimeout(() => { if (plus.open) plus.querySelector("input").focus(); });
+});
 addEventListener("submit", async (e) => {
   const form = e.target;
   if (!form.matches(".swap")) return;
@@ -48,11 +53,13 @@ addEventListener("submit", async (e) => {
       $(".looks").replaceWith(fresh.querySelector(".looks"));
       return $(".look button").focus({ preventScroll: true });
     }
-    const at = places(), open = [...document.querySelectorAll("details")].map((d) => d.open);
+    const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
     fresh.querySelector(".top .back")?.replaceWith($(".top .back"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
-    document.querySelectorAll("details").forEach((d, i) => { d.open = open[i]; });
+    document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
+    // Ready for the next one.
+    if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
     (form.closest("dialog") ? null : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
   } catch { form.submit(); }
 });
@@ -235,7 +242,7 @@ function listPanel(person: Person): Html {
   return html`<section class="panel lists"><h2>List</h2>
 <div class="letters">${LISTS.map((list) => html`<form class="swap ${list.tag}" method="post" action="${personUrl(person.slug)}/list"><input type="hidden" name="list" value="${list !== current && list.tag}"><button aria-pressed="${list === current ? "true" : "false"}" aria-label="${list.letter} list">${list.letter}</button></form>`)}</div>
 <p class="s">${current?.meaning ?? "Not on a list yet."}</p>
-<details><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
+<details id="why"><summary aria-label="What are the lists for?">?</summary><div class="why"><p>Lists help you decide which relationships to put first, from A-listers, your strongest connections, down to F-listers, who you'd rather not hear from.</p>
 <p>Losing touch uses them too. It reminds you about A-listers after ${LIMITS.alist!} days and B-listers after ${LIMITS.blist!}, and not about the other lists.</p></div></details></section>`;
 }
 
@@ -248,13 +255,29 @@ function notesPanel(person: Person): Html {
   return html`<section class="panel notes"><h2>Notes</h2>
 <form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Add</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
-${more.length > 0 && html`<details class="more"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
+${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map(note)}</ul></details>`}</section>`;
 }
 
-const sentence = (words: string[]) => {
-  const text = words.map((word) => word.replace(/-/g, " ")).join(", ");
-  return text && text[0]!.toUpperCase() + text.slice(1);
-};
+const TRAITS_SHOWN = 8;
+/** Enough to suggest as you type, most common first. */
+const MAX_SUGGESTED = 300;
+const traitUrl = (trait: Trait, name: string) => `/${trait}/${encodeURIComponent(traitKey(name))}`;
+
+/** A person's skills or interests. One that someone else has too is a link to everyone with it. */
+function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
+  const { title, one } = TRAITS[trait];
+  const names = person[trait].filter(traitKey);
+  const all = countTraits([...notes.people.values()].filter((p) => p.slug !== person.slug && !hasDied(p)), trait);
+  const mine = new Set(names.map(traitKey));
+  const suggested = [...all].filter(([key]) => !mine.has(key)).sort((a, b) => b[1].count - a[1].count).slice(0, MAX_SUGGESTED);
+  // One or two left over aren't worth a tap.
+  const long = names.length > TRAITS_SHOWN + 2;
+  return html`<section class="panel traits"><h2>${title}</h2>
+<details class="plus" id="add-${trait}"><summary aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}" placeholder="Add ${trait === "skills" ? "a" : "an"} ${one}" list="all-${trait}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
+<datalist id="all-${trait}">${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details>
+${names.length > 0 && html`<ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}</ul>`}
+${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
+}
 
 function dayText(date: string): string {
   const on = monthDay(date);
@@ -278,8 +301,6 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
   const facts: [string, string][] = [
     ["Last talked", person.lastContact ? agoText(person.lastContact, today) : "No record"],
     ["Next step", next ? dueText(next.due, today) : "Nothing due"],
-    ["Good at", sentence(person.skills.slice(0, 3))],
-    ["Likes", sentence(person.interests.slice(0, 3))],
   ];
   const contact: [string, Part][] = [
     ["Phone", dial ? html`<a class="link" href="tel:${dial}">${person.phone}</a>` : person.phone],
@@ -295,6 +316,8 @@ export function personPage(person: Person, notes: Notes, today: string, lastConv
 <header class="who">${face(person.name, person)}<div><h1>${person.name}</h1><p class="s">${[person.title, company && html`<a class="company" href="${companyUrl(company)}">${company.name}</a>`, slugOf(person.city) ? html`<a class="company" href="${cityUrl(person.city)}">${person.city}</a>` : person.city].filter(Boolean).map((part, i) => [i > 0 && ", ", part!])}</p></div></header>
 <div class="actions">${actions}</div>
 <div class="facts">${known(facts).map(([key, value]) => html`<div class="tile"><span class="s">${key}</span><span class="t">${value}</span></div>`)}</div>
+${traitPanel("skills", person, notes)}
+${traitPanel("interests", person, notes)}
 ${listPanel(person)}
 ${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
 ${notesPanel(person)}
@@ -371,6 +394,17 @@ export function cityPage(slug: string, notes: Notes, look: Look = "auto"): strin
   return page(city, look, html`${topLine("/", "Back to Today", look, cityUrl(city))}
 <h1>${city}</h1>
 ${peoplePanel("People", people, "Nobody you know is there now.")}`);
+}
+
+/** Everyone living who has one skill or interest. */
+export function traitPage(trait: Trait, name: string, notes: Notes, look: Look = "auto"): string | undefined {
+  const key = traitKey(name);
+  const people = key ? everyone(notes).filter((person) => !hasDied(person) && person[trait].some((has) => traitKey(has) === key)) : [];
+  if (!people.length) return undefined;
+  const title = traitWords(people[0]![trait].find((has) => traitKey(has) === key)!);
+  return page(title, look, html`${topLine("/", "Back to Today", look, traitUrl(trait, name))}
+<div><h1>${title}</h1><p class="s">${TRAITS[trait].title}</p></div>
+${peoplePanel("People", people.map((person) => personRow(person, [person.title, employer(person)?.name])), "")}`);
 }
 
 /** The people with one tag: a list, or friends or family. */

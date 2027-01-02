@@ -65,7 +65,7 @@ export function parseNote(text: string): { fields: Fields; body: string } {
 
 const one = (value: unknown): string =>
   typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
-const many = (value: unknown): string[] =>
+export const many = (value: unknown): string[] =>
   (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value]).map(one).filter(Boolean);
 
 /** Markdown to plain text: links become their words; tags and embeds go. */

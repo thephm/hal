@@ -9,12 +9,13 @@ import { gzipSync } from "node:zlib";
 import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
-import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze, setTalked } from "./write.ts";
+import { addFollowUp, addItems, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze, setTalked } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage, traitPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
+import { isTrait, MAX_TRAIT, newTraits, type Trait } from "./traits.ts";
 
 const REREAD_AFTER = 60_000;
 const require = createRequire(import.meta.url);
@@ -101,7 +102,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
     const look = lookFrom(request.headers.cookie);
-    const from = /^\/(?:\?day=\d{1,2}|people|browse|(?:company|city|list|dates)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const from = /^\/(?:\?day=\d{1,2}|people|browse|(?:company|city|list|dates|skills|interests)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
 
     if (path === "/look") {
       const chosen = field("look");
@@ -179,6 +180,22 @@ export async function createApp(folder: string, today: () => string = localToday
       return goTo(`/person/${encodeURIComponent(about.slug)}`);
     }
 
+    const [, learner, group] = /^\/person\/([^/]+)\/(skills|interests)$/.exec(path) ?? [];
+    const learning = learner ? notes.people.get(safeDecode(learner)) : undefined;
+    if (learning) {
+      const trait = group as Trait;
+      const typed = field("name");
+      if (typed.length > MAX_TRAIT) return void response.writeHead(413, HEADERS).end();
+      await change(async () => {
+        const person = notes.people.get(learning.slug);
+        const added = person ? newTraits(typed, person, trait, notes) : [];
+        if (!person || !added.length) return;
+        await addItems(person.path, trait, added);
+        person[trait] = [...person[trait], ...added];
+      });
+      return goTo(`/person/${encodeURIComponent(learning.slug)}`);
+    }
+
     const [, encoded, what] = /^\/follow-ups\/([^/]+)\/(done|undo)$/.exec(path) ?? [];
     // Only a follow-up that HAL has read can be changed, so the address can't point at another file.
     const followUp = encoded ? notes.followUps.find((f) => f.id === safeDecode(encoded)) : undefined;
@@ -212,10 +229,11 @@ export async function createApp(folder: string, today: () => string = localToday
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
     }
     if (path === "/browse") return send(request, response, 200, browsePage(look));
-    const [, group, encoded = ""] = /^\/(company|city|list|dates)\/([^/]+)$/.exec(path) ?? [];
+    const [, group, encoded = ""] = /^\/(company|city|list|dates|skills|interests)\/([^/]+)$/.exec(path) ?? [];
     if (group) {
       const name = safeDecode(encoded);
       const found = group === "city" ? cityPage(name, notes, look)
+        : isTrait(group) ? traitPage(group, name, notes, look)
         : group === "list" ? listPage(name, notes, look)
         : group === "dates" ? datesPage(name, notes, today(), look)
         : companyPage(name, notes, look);

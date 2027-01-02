@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDate, withList, withNote } from "../src/write.ts";
+import { fileNameFor, withDate, withItem, withList, withNote } from "../src/write.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { todayPage } from "../src/pages.ts";
@@ -542,4 +542,56 @@ test("the Back link leads to the page you came from", () => {
   assert.equal(behind(at(form, "/person/cy")).at(-1), "/person/ben");
   assert.deepEqual(behind(at(ben, "/person/ben")), behind(ben));
   assert.deepEqual(behind(at(ben, "/")), []);
+});
+
+test("adding a skill touches only that list, however it is written", () => {
+  const wrap = (fields: string, nl: string) => ["---", ...fields.split("\n"), "---", "", "skills: not here", ""].join(nl);
+  const cases: [string, string][] = [
+    ["a: 1\nskills:\n  - php\n  - css # keep\nb: 05-14 # keep", "a: 1\nskills:\n  - php\n  - css # keep\n  - c#\nb: 05-14 # keep"],
+    ["skills:\n- php\nb: 1", "skills:\n- php\n- c#\nb: 1"],
+    ["skills:\n  - \ninterests:\n  - ", "skills:\n  - c#\ninterests:\n  - "],
+    ["skills:\n  -\nb: 1", "skills:\n  - c#\nb: 1"],
+    ["skills: [php, css]", "skills: [php, css, c#]"],
+    ["skills: []\nb: 1", "skills: [c#]\nb: 1"],
+    ["skills: php, css\nb: 1", "skills: php, css, c#\nb: 1"],
+    ["skills:\nb: 1", "skills:\n  - c#\nb: 1"],
+    ["skills: ", "skills: \n  - c#"],
+    ["b: 1", "b: 1\nskills:\n  - c#"],
+  ];
+  for (const [from, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withItem(wrap(from, nl), "skills", "c#"), wrap(to, nl), from);
+  // Words that YAML would read as something else are quoted.
+  assert.match(withItem("---\nskills:\n  - php\n---\n", "skills", "yes"), /- "?yes"?\n/);
+  assert.match(withItem("---\nskills:\n  - php\n---\n", "skills", "2024"), /- "2024"\n/);
+  assert.throws(() => withItem("no frontmatter", "skills", "php"));
+});
+
+test("skills and interests: shared ones are links, and more can be added", async () => {
+  const path = join(folder, "People", "ingrid-solberg", "Ingrid Solberg.md");
+  const original = await readFile(path, "utf8");
+  let page = (await get("/person/ingrid-solberg")).body;
+  assert.doesNotMatch(page, /Good at|>Likes</);
+  assert.match(page, /Show all 13/);
+  assert.match(page, /<a href="\/interests\/sailing">Sailing<\/a>/);
+  assert.match(page, /<span>Typescript<\/span>/);
+  // Arthur has died, so mentoring isn't shared with anyone to ask.
+  assert.match(page, /<span>Mentoring<\/span>/);
+  const sailing = (await get("/interests/sailing")).body;
+  assert.match(sailing, /<h1>Sailing<\/h1>/);
+  assert.match(sailing, /ingrid-solberg/);
+  assert.match(sailing, /henry-whitlock/);
+  for (const gone of ["/skills/sailing", "/skills/constructor", "/interests/%20"]) assert.equal((await get(gone)).status, 404, gone);
+  assert.equal((await post("/look", { look: "dark", from: "/interests/sailing" })).headers.location, "/interests/sailing");
+
+  for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/ingrid-solberg/skills", { name: " Optical Networks, C++, PHP" })).headers.location, "/person/ingrid-solberg");
+  await post("/person/ingrid-solberg/interests", { name: "Chess" });
+  assert.equal(await readFile(path, "utf8"), original
+    .replace("  - facilitation\n", "  - facilitation\n  - optical-networks\n  - c++\n")
+    .replace("  - sailing\n", "  - sailing\n  - chess\n"));
+  page = (await get("/person/ingrid-solberg")).body;
+  assert.match(page, /<a href="\/skills\/optical-networks">Optical networks<\/a>/);
+  assert.match((await get("/interests/chess")).body, /oluwaseun-adeyemi/);
+  assert.equal((await get("/skills/c%2B%2B")).status, 200);
+  assert.equal((await get("/skills/c")).status, 404);
+  assert.equal((await post("/person/ingrid-solberg/skills", { name: "x".repeat(61) })).status, 413);
+  await writeFile(path, original);
 });
