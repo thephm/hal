@@ -447,11 +447,11 @@ export function datesPage(kind: string, notes: Notes, today: string, look: Look 
     if (occasion.kind !== kind) return [];
     // The page's title already says which kind it is.
     const detail = occasionText(occasion).split(", ")[1] ?? "";
-    return html`<li><a class="row" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${detail && detail[0]!.toUpperCase() + detail.slice(1)}</span></span><span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
+    return html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${detail && html`<span class="s">${detail[0]!.toUpperCase() + detail.slice(1)}</span>`}<span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
   }));
   return page(title, look, html`${topLine(title, look, `/dates/${kind}`)}
 <h1>${title}</h1>
-<section class="panel">${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}</section>`);
+${rows.length ? html`<ul class="cards">${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}`);
 }
 
 export const browsePage = (look: Look = "auto"): string =>
