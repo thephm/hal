@@ -15,7 +15,8 @@ import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD,
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
-import { isAccent, isPart, settingCookies, viewFrom, withPart } from "./settings.ts";
+import { obsidianUrl, openFile, vaultOf } from "./editor.ts";
+import { isAccent, isEditor, isPart, settingCookies, viewFrom, withPart } from "./settings.ts";
 import { isTrait, MAX_TRAIT, newTraits, type Trait, traitKey } from "./traits.ts";
 
 const REREAD_AFTER = 60_000;
@@ -36,6 +37,9 @@ function knownHost(host = ""): boolean {
   return name === "localhost" || isIP(name) !== 0;
 }
 
+/** Whether the browser is on the computer that runs HAL. */
+const isHere = (request: IncomingMessage): boolean => /^(::1|(::ffff:)?127\..*)$/.test(request.socket.remoteAddress ?? "");
+
 /** Only HAL's own pages may change anything, never a form on some other website. */
 function sameOrigin(request: IncomingMessage): boolean {
   const origin = request.headers.origin;
@@ -53,9 +57,10 @@ async function readForm(request: IncomingMessage): Promise<URLSearchParams | und
   return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
 }
 
-export async function createApp(folder: string, today: () => string = localToday): Promise<Server> {
+export async function createApp(folder: string, today: () => string = localToday, open: (path: string) => void = openFile): Promise<Server> {
   let notes: Notes = await readNotes(folder, today());
   let readAt = Date.now();
+  const vault = vaultOf(folder);
   let reading = false;
   let edits = 0;
   /** When each follow-up ticked off since HAL started was due, to keep its place and to undo it. */
@@ -114,10 +119,10 @@ export async function createApp(folder: string, today: () => string = localToday
     }
 
     if (path === "/settings") {
-      const accent = field("accent"), part = field("hide") || field("show");
-      if (!isAccent(accent) && !isPart(part)) return send(request, response, 404, notFoundPage(view));
+      const accent = field("accent"), editor = field("editor"), part = field("hide") || field("show");
+      if (!isAccent(accent) && !isEditor(editor) && !isPart(part)) return send(request, response, 404, notFoundPage(view));
       const chosen = isPart(part) ? withPart(view, part, !field("hide")) : view;
-      return void response.writeHead(303, { ...HEADERS, Location: "/settings", "Set-Cookie": settingCookies(isAccent(accent) ? { ...chosen, accent } : chosen) }).end();
+      return void response.writeHead(303, { ...HEADERS, Location: "/settings", "Set-Cookie": settingCookies({ ...chosen, ...(isAccent(accent) && { accent }), ...(isEditor(editor) && { editor }) }) }).end();
     }
 
     const slug = /^\/person\/([^/]+)\/follow-up$/.exec(path)?.[1];
@@ -144,6 +149,15 @@ export async function createApp(folder: string, today: () => string = localToday
       });
       if (inTheWay) return send(request, response, 409, followUpPage(person, today(), view, draft));
       return goTo(`/person/${encodeURIComponent(person.slug)}`);
+    }
+
+    const opened = /^\/person\/([^/]+)\/open$/.exec(path)?.[1];
+    const opening = opened ? notes.people.get(safeDecode(opened)) : undefined;
+    if (opening) {
+      // It opens on this computer's screen, so a phone can't ask for it.
+      if (!isHere(request)) return void response.writeHead(403, HEADERS).end();
+      open(opening.path);
+      return goTo(`/person/${encodeURIComponent(opening.slug)}`);
     }
 
     const listed = /^\/person\/([^/]+)\/list$/.exec(path)?.[1];
@@ -284,8 +298,9 @@ export async function createApp(folder: string, today: () => string = localToday
     const [, slug, form] = /^\/person\/([^/]+)(\/follow-up)?$/.exec(path) ?? [];
     const person = slug ? notes.people.get(safeDecode(slug)) : undefined;
     if (!person) return send(request, response, 404, notFoundPage(view));
+    const here = isHere(request);
     if (form) return send(request, response, 200, followUpPage(person, today(), view));
-    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), view));
+    send(request, response, 200, personPage(person, notes, today(), await readLastConversation(person), view, here && view.editor === "app" ? "app" : obsidianUrl(person.path, vault, here)));
   };
 
   return createServer((request, response) => {

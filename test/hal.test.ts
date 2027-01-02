@@ -13,6 +13,7 @@ import { listPage, todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
+import { obsidianUrl, vaultOf } from "../src/editor.ts";
 import { createApp } from "../src/server.ts";
 import { pictureIn } from "../src/pictures.ts";
 import { demotion, losingTouch } from "../src/touch.ts";
@@ -21,6 +22,7 @@ import { type Spot, trailTo } from "../src/trail.ts";
 const TODAY = "2026-12-31";
 let folder: string;
 let app: Server;
+const opened: string[] = [];
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "hal-test-"));
@@ -40,7 +42,7 @@ last_contact: 2026-01-01
 `);
   await writeFile(join(odd, "Broken.md"), "---\ntags: [person\nfirst_name: : x\n---\n");
   await writeFile(join(odd, "2026-12-30.md"), "---\ntags: [chat]\n---\nNot about anyone in particular.");
-  app = await createApp(folder, () => TODAY);
+  app = await createApp(folder, () => TODAY, (path) => { opened.push(path); });
   await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
 });
 after(async () => {
@@ -515,10 +517,11 @@ test("settings: the colour, and what each page shows", async () => {
 
   const chosen = (sent: Record<string, string>, cookie = "") => post("/settings", sent, { cookie });
   const set = async (sent: Record<string, string>, cookie = "") => ((await chosen(sent, cookie)).headers["set-cookie"] as string[]).map((c) => c.split(";")[0]);
-  assert.deepEqual(await set({ accent: "blue" }, "hidden=skills"), ["accent=blue", "hidden=skills"]);
-  assert.deepEqual(await set({ hide: "week" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=week.skills"]);
-  assert.deepEqual(await set({ show: "skills" }, "hidden=skills"), ["accent=purple", "hidden="]);
-  for (const wrong of [{ accent: "pink" }, { hide: "constructor" }, {}]) assert.equal((await chosen(wrong as Record<string, string>)).status, 404);
+  assert.deepEqual(await set({ accent: "blue" }, "hidden=skills"), ["accent=blue", "hidden=skills", "editor=obsidian"]);
+  assert.deepEqual(await set({ hide: "week" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=week.skills", "editor=obsidian"]);
+  assert.deepEqual(await set({ show: "skills" }, "hidden=skills"), ["accent=purple", "hidden=", "editor=obsidian"]);
+  assert.deepEqual(await set({ editor: "app" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=skills", "editor=app"]);
+  for (const wrong of [{ accent: "pink" }, { hide: "constructor" }, { editor: "notepad" }, {}]) assert.equal((await chosen(wrong as Record<string, string>)).status, 404);
 
   const today = (await at("/")).body, person = (await at("/person/ingrid-solberg")).body;
   const parts: [string, string, RegExp][] = [
@@ -751,4 +754,30 @@ test("skills and interests: shared ones are links, and more can be added", async
 test("a long note opens in place", async () => {
   const page = (await get("/person/ingrid-solberg")).body;
   assert.match(page, /<li><details id="note-2"><summary><span>Worked with her[^<]*eleven\.<\/span><\/summary><\/details><\/li><li>Prefers a call/);
+});
+
+test("a note opens in Obsidian, or in this computer's own app", async () => {
+  const path = join(folder, "People", "fiona-obrien", "Fiona O'Brien.md");
+  const url = "/person/fiona-obrien";
+  assert.ok((await get(url)).body.includes(`<a class="open" href="obsidian://open?path=${encodeURIComponent(path).replace("'", "&#39;")}">`));
+  const app = (await get(url, { cookie: "editor=app" })).body;
+  assert.match(app, /action="\/person\/fiona-obrien\/open"><button class="open">Open file/);
+  assert.doesNotMatch(app, /obsidian:/);
+
+  assert.equal((await post(`${url}/open`, {})).headers.location, url);
+  assert.deepEqual(opened, [path]);
+  assert.equal((await post(`${url}/open`, {}, { origin: "http://evil.example" })).status, 403);
+  assert.equal((await post("/person/..%2Fx/open", {})).status, 404);
+  assert.equal(opened.length, 1);
+
+  // A phone gets the vault's name instead of a path on this computer.
+  assert.equal(vaultOf(join(folder, "People")), undefined);
+  const vault = await mkdtemp(join(tmpdir(), "My notes & more "));
+  await mkdir(join(vault, ".obsidian"));
+  await mkdir(join(vault, "People"));
+  assert.equal(vaultOf(join(vault, "People")), vault);
+  const away = new URL(obsidianUrl(join(vault, "People", "a b", "Zoë #1.md"), vault, false));
+  assert.deepEqual([...away.searchParams], [["vault", vault.slice(tmpdir().length + 1)], ["file", "People/a b/Zoë #1"]]);
+  assert.equal(obsidianUrl(path, undefined, false), "");
+  await rm(vault, { recursive: true });
 });

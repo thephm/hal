@@ -8,7 +8,7 @@ import { LAYER_SCRIPT } from "./layers.ts";
 import { LISTS } from "./lists.ts";
 import { type Chosen, type Look, nextLook } from "./look.ts";
 import { type Kind, monthDay, type Occasion, occasions } from "./occasions.ts";
-import { type Accent, ACCENTS, type Part as Shown, PARTS, PLAIN, type View } from "./settings.ts";
+import { type Accent, ACCENTS, EDITORS, type Part as Shown, PARTS, PLAIN, type View } from "./settings.ts";
 import { SHEET_SCRIPT } from "./sheet.ts";
 import { demotion, type Drifting, hasDied, LIMITS, losingTouch } from "./touch.ts";
 import { TRAIL_SCRIPT } from "./trail.ts";
@@ -296,7 +296,7 @@ const NOTES_SHOWN = 5;
 /** About three lines on a phone. Anything longer is cut there, and opens in place with a tap. */
 const LONG_NOTE = 120;
 
-function notesPanel(person: Person): Html {
+function notesPanel(person: Person, opens: string): Html {
   // New notes go first, so counting from the last one keeps the same note open when one is added.
   const note = (line: string, i: number) => {
     const was = finishedNote(line), text = was ? `✓ ${was.title}` : line;
@@ -306,7 +306,7 @@ function notesPanel(person: Person): Html {
   };
   const more = person.notes.slice(NOTES_SHOWN);
   const news = /^(\d{4}-\d{2}-\d{2}):\s*(.+)$/.exec(person.lifeEvents.toSorted().at(-1) ?? "");
-  return html`<section class="panel notes"><h2>Notes</h2>
+  return html`<section class="panel notes"><div class="between"><h2>Notes</h2>${opens === "app" ? html`<form class="swap" method="post" action="${personUrl(person.slug)}/open"><button class="open">Open file</button></form>` : opens && html`<a class="open" href="${opens}">Open in Obsidian</a>`}</div>
 <form class="swap add" method="post" action="${personUrl(person.slug)}/notes"><input name="note" aria-label="Add a note" placeholder="Add a note" maxlength="${MAX_NOTE}" autocomplete="off" required><button>Save</button></form>
 <ul>${person.notes.slice(0, NOTES_SHOWN).map(note)}${news && isDate(news[1]!) && html`<li>${news[2]!}<span class="s">${format(news[1]!, { month: "long", year: "numeric" })}</span></li>`}</ul>
 ${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.length} more</summary><ul>${more.map((text, i) => note(text, i + NOTES_SHOWN))}</ul></details>`}</section>`;
@@ -353,7 +353,8 @@ function dayText(date: string): string {
   return on ? format(`2000-${on.day}`, { month: "long", day: "numeric" }) : "";
 }
 
-export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, view: View = PLAIN): string {
+/** `opens` is the link that opens the note in Obsidian, or "app" for this computer's own .md app. */
+export function personPage(person: Person, notes: Notes, today: string, lastConversation: string, view: View = PLAIN, opens = ""): string {
   const shows = (part: Shown) => !view.hidden.has(part);
   const cities = new Set([...notes.people.values()].map((p) => slugOf(p.city)).filter(Boolean));
   const from = personUrl(person.slug);
@@ -389,7 +390,7 @@ ${shows("facts") && html`<div class="facts">${known(facts).map(([key, value]) =>
 ${shows("skills") && traitPanel("skills", person, notes)}
 ${shows("interests") && traitPanel("interests", person, notes)}
 ${person.snoozedUntil > today && html`<form class="swap panel snoozed" method="post" action="${from}/ignore"><input type="hidden" name="from" value="${from}"><p>No reminder until ${dayText(person.snoozedUntil)}</p><button name="for" value="">Undo</button></form>`}
-${shows("notes") && notesPanel(person)}
+${shows("notes") && notesPanel(person, opens)}
 ${shows("talk") && lastConversation && html`<section class="panel"><p class="s">Last time</p><p>${lastConversation}</p></section>`}
 <div class="columns"><div class="stack">
 ${shows("owed") && followUps.length > 0 && html`<section class="panel"><h2>Follow-up</h2><ul>${followUps.map((f) => html`<li><div class="row ${f.done && "done"}">${tick(f, notes, from)}<span class="grow t">${f.title}</span>${dueTag(f, today)}</div></li>`)}</ul></section>`}
@@ -518,6 +519,7 @@ export const browsePage = (view: View = PLAIN): string =>
 export function settingsPage(view: View = PLAIN): string {
   const colours = (Object.entries(ACCENTS) as [Accent, string][]).map(([id, name]) =>
     html`<button name="accent" value="${id}" aria-pressed="${id === view.accent ? "true" : "false"}"><span class="dot" data-accent="${id}">${id === view.accent && "✓"}</span>${name}</button>`);
+  const editors = Object.entries(EDITORS).map(([id, name]) => html`<button name="editor" value="${id}" aria-pressed="${id === view.editor ? "true" : "false"}">${name}</button>`);
   const parts = Object.entries(PARTS).map(([where, names]) =>
     html`<section class="panel"><h2>${where}</h2><ul>${(Object.entries(names) as [Shown, string][]).map(([id, name]) => {
       const shown = !view.hidden.has(id);
@@ -526,6 +528,7 @@ export function settingsPage(view: View = PLAIN): string {
   return page("Settings", view, html`${topLine("Settings", view, "/settings")}
 <div><h1>Settings</h1><p class="s">Saved for this phone or computer only.</p></div>
 <form class="swap stack" method="post" action="/settings" data-leave><section class="panel"><h2>Colour</h2><div class="colours">${colours}</div></section>
+<section class="panel"><h2>Open notes in</h2><div class="colours two">${editors}</div><p class="s">A .md app opens only on the computer that runs HAL.</p></section>
 <div class="columns">${parts}</div></form>`, MENU);
 }
 
