@@ -165,25 +165,26 @@ summary::-webkit-details-marker{display:none}
 .letters [aria-pressed=true]{background:var(--list);color:var(--on,var(--ground))}
 .alist{--list:light-dark(#08783a,#3df08f)}.blist{--list:light-dark(#1f7d4b,#36c97c)}.clist{--list:light-dark(#3a7a59,#33a56b)}.dlist{--list:light-dark(#56755f,#38805b);--on:#fff}.elist{--list:light-dark(#626c75,#93a3ab)}.flist{--list:light-dark(#c2331f,#ff6b5e)}
 .more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
-.traits{position:relative}
 .traits ul{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 2px}
 .traits li{max-width:100%;overflow-wrap:anywhere}
-.traits li>*{display:flex;align-items:center;min-height:40px;padding:4px 14px;border-radius:20px;background:var(--raised);font-weight:500}
+.traits li>:is(a,span),.plus summary{display:flex;align-items:center;min-height:40px;padding:4px 14px;border-radius:20px;background:var(--raised);font-weight:500}
 .traits li>a{color:var(--blue)}
 /* The ones past the eighth wait for "Show all". */
-.traits .long li:nth-child(n+9){display:none}
+.traits .long li:nth-child(n+9):not(.new){display:none}
 .traits:has(.more[open]) li:nth-child(n+9){display:block}
 .traits .more[open] span:first-child,.traits .more:not([open]) span:last-child{display:none}
-.plus summary{position:absolute;top:4px;right:6px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;cursor:pointer;list-style:none;color:var(--blue)}
-.plus svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
-.plus[open] svg{transform:rotate(45deg)}
+.add button,.plus{--green:light-dark(#08783a,#36c97c)}
+.plus summary{border:1.5px solid;background:none;cursor:pointer;list-style:none;font-weight:600;color:var(--green)}
+/* The box takes the button's place, on a line of its own. */
+.traits .new:has([open]){flex:1 0 100%}
+.plus[open] summary{display:none}
 .add{display:flex;gap:8px;padding:6px 0}
 .add input{flex:1 1 auto;min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--ground);font-size:16px}
 .add input::placeholder{color:var(--soft)}
-.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:light-dark(#08783a,#36c97c);color:var(--ground);font-weight:600}
+.add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--green);color:var(--ground);font-weight:600}
 .hints{display:flex;flex-wrap:wrap;gap:8px}
 .hints button{min-height:40px;max-width:100%;padding:4px 14px;border:1.5px dashed var(--edge);border-radius:20px;font-weight:500;text-align:left}
-.hints:not(:empty){padding:4px 0 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.hints:not(:empty){padding:4px 0 2px}
 .notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
 .notes li summary{position:relative;display:block;padding-right:28px;cursor:pointer;list-style:none}
 .notes li summary span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}

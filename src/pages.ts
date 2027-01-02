@@ -284,10 +284,11 @@ function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
   const suggested = [...all].filter(([key]) => !mine.has(key)).sort((a, b) => b[1].count - a[1].count).slice(0, MAX_SUGGESTED);
   // One or two left over aren't worth a tap.
   const long = names.length > TRAITS_SHOWN + 2;
+  const add = `Add ${trait === "skills" ? "a" : "an"} ${one}`;
   return html`<section class="panel traits"><h2>${title}</h2>
-<details class="plus" id="add-${trait}"><summary aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="Add ${trait === "skills" ? "a" : "an"} ${one}" placeholder="Add ${trait === "skills" ? "a" : "an"} ${one}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
-<div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details>
-${names.length > 0 && html`<ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}</ul>`}
+<ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}
+<li class="new"><details class="plus" id="add-${trait}"><summary aria-label="${add}">+ Add</summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${add}" placeholder="${add}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Add</button></form>
+<div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details></li></ul>
 ${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
 }
 

@@ -66,6 +66,11 @@ const hint = (box) => {
     return button;
   }));
 };
+// A tap anywhere else puts an empty box away again.
+addEventListener("click", (e) => {
+  if (!e.target.isConnected) return;
+  for (const plus of document.querySelectorAll(".plus[open]")) if (!plus.contains(e.target) && !plus.querySelector("input").value.trim()) plus.open = false;
+});
 addEventListener("input", (e) => {
   if (e.target.form?.matches(".search")) filter(e.target.form);
   else if (e.target.closest(".plus")) hint(e.target);
