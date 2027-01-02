@@ -167,7 +167,7 @@ summary::-webkit-details-marker{display:none}
 .more>summary{display:inline-flex;align-items:center;min-height:44px;cursor:pointer;list-style:none;font-weight:500;color:var(--blue)}
 .traits ul{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0 2px}
 .traits li{max-width:100%;overflow-wrap:anywhere}
-.traits li>:is(a,span),.plus summary{display:flex;align-items:center;min-height:40px;padding:4px 14px;border-radius:20px;background:var(--raised);font-weight:500}
+.traits li>:is(a,span),.plus summary{display:flex;align-items:center;min-height:40px;padding:4px 12px;border-radius:6px;background:var(--raised);font-weight:500}
 .traits li>a{color:var(--blue)}
 /* The ones past the eighth wait for "Show all". */
 .traits .long li:nth-child(n+9):not(.new){display:none}
@@ -183,7 +183,7 @@ summary::-webkit-details-marker{display:none}
 .add input::placeholder{color:var(--soft)}
 .add button{flex:none;min-height:44px;padding:0 16px;border-radius:6px;background:var(--green);color:var(--ground);font-weight:600}
 .hints{display:flex;flex-wrap:wrap;gap:8px}
-.hints button{min-height:40px;max-width:100%;padding:4px 14px;border:1.5px dashed var(--edge);border-radius:20px;font-weight:500;text-align:left}
+.hints button{min-height:40px;max-width:100%;padding:4px 14px;border:1.5px dashed var(--edge);border-radius:6px;font-weight:500;text-align:left}
 .hints:not(:empty){padding:4px 0 2px}
 .notes li{padding:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
 .notes li summary{position:relative;display:block;padding-right:28px;cursor:pointer;list-style:none}
