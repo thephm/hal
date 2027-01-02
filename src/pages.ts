@@ -135,16 +135,19 @@ const BROWSE = html`<section class="panel"><h2>Lists</h2><div class="letters">${
 <section class="panel"><h2>Coming up</h2>${browseRows("dates", DATES)}</section>
 ${SETTINGS}`;
 
-/** The button in the corner, the panel that it or a swipe opens, and the one from the other side. */
-const FINDER = html`<a class="find" href="/people" aria-label="Find someone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20.5 20.5"/></svg></a>
-<dialog class="side finder" aria-label="Find someone"><div><button class="close" aria-label="Close">${CROSS}</button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p><a class="back" href="/browse" data-filters>Lists, dates and settings</a></div></dialog>
-<dialog class="side filters" aria-label="Menu"><div><button class="close" aria-label="Close">${CROSS}</button><h2>Menu</h2><div class="stack">${BROWSE}</div></div></dialog>`;
+const MENU_BUTTON = html`<a class="bars" href="/browse" aria-label="Menu" data-filters><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></a>`;
 
-function page(title: string, { look, accent }: View, body: Html, finder: Html | false = FINDER): string {
+/** The button in the corner, and the panel that it or a swipe opens. */
+const FINDER = html`<a class="find" href="/people" aria-label="Find someone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20.5 20.5"/></svg></a>
+<dialog class="side finder" aria-label="Find someone"><div><button class="close" aria-label="Close">${CROSS}</button>${searchBox()}<ul class="people"></ul><p class="empty" hidden>Nobody matches that.</p></div></dialog>`;
+/** The menu on the left, opened by a swipe or the icon at the top of every page. */
+const MENU = html`<dialog class="side filters" aria-label="Menu"><div><button class="close" aria-label="Close">${CROSS}</button><h2>Menu</h2><div class="stack">${BROWSE}</div></div></dialog>`;
+
+function page(title: string, { look, accent }: View, body: Html, panels: Part = [FINDER, MENU]): string {
   const around = look === "auto"
     ? html`<meta name="theme-color" content="${GROUND.light}" media="(prefers-color-scheme:light)"><meta name="theme-color" content="${GROUND.dark}" media="(prefers-color-scheme:dark)">`
     : html`<meta name="theme-color" content="${GROUND[look]}">`;
-  return html`<!doctype html><html lang="en" data-look="${look}" data-accent="${accent}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${finder}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
+  return html`<!doctype html><html lang="en" data-look="${look}" data-accent="${accent}"><head><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">${around}<link rel="icon" href="${ICON}"><link rel="preload" href="/fonts/400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/600.woff2" as="font" type="font/woff2" crossorigin><style>${new Html(STYLE)}</style></head><body><main>${body}</main>${panels}<script>${new Html(SCRIPTS)}</script></body></html>`.text;
 }
 
 const companyUrl = (company: Company) => `/company/${encodeURIComponent(company.slug)}`;
@@ -222,7 +225,7 @@ const lookToggle = (look: Look, from: string): Html =>
 const HOME = html`<li><a href="/">Home</a></li>`;
 /** The trail to this page, and the look button. `pass` is for a page that the trail should leave out, such as a form. */
 const topLine = (here: string, view: View, from: string, { pass = false, parent }: { pass?: boolean; parent?: Person } = {}): Html =>
-  html`<div class="top" ${pass && html`data-pass`}><nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(view.look, from)}</div>`;
+  html`<div class="top" ${pass && html`data-pass`}>${MENU_BUTTON}<nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(view.look, from)}</div>`;
 
 /** Puts off the reminder about someone, not the person: anything you owe them still shows, here and on Today. */
 function ignoreForm({ person, days }: Drifting, notes: Notes): Html {
@@ -235,7 +238,7 @@ ${lower && html`<button name="for" value="${lower.tag}">Move to the ${lower.lett
 }
 
 export function ignorePage(who: Drifting, notes: Notes, view: View = PLAIN): string {
-  return page(`Remind me about ${who.person.name}`, view, html`${topLine(who.person.name, view, `${personUrl(who.person.slug)}/ignore`, { pass: true })}${ignoreForm(who, notes)}`, false);
+  return page(`Remind me about ${who.person.name}`, view, html`${topLine(who.person.name, view, `${personUrl(who.person.slug)}/ignore`, { pass: true })}${ignoreForm(who, notes)}`, MENU);
 }
 
 /** With no `day`, everything waiting; otherwise only what is due that many days from today. */
@@ -269,7 +272,7 @@ export function todayPage(notes: Notes, today: string, day?: number, view: View 
   const monthDay = format(date, { month: "long", day: "numeric" });
   const title = day === undefined ? "Today" : day === 1 ? "Tomorrow" : weekday;
 
-  return page("HAL", view, html`<header class="day"><div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookToggle(view.look, from)}</div></header>
+  return page("HAL", view, html`<header class="day">${MENU_BUTTON}<div><h1>${title}</h1><p class="s">${title === weekday ? monthDay : `${weekday}, ${monthDay}`}</p></div><div class="tools">${day !== undefined && html`<a href="/">Today</a>`}${lookToggle(view.look, from)}</div></header>
 ${shows("week") && html`<nav class="week" aria-label="Days">${week}</nav>`}
 ${empty && html`<p class="empty">Everything here is turned off. <a class="company" href="/settings">Settings</a></p>`}
 ${shows("touch") && day === undefined && tiles.length > 0 && html`<section><h2 class="between">Losing touch<span class="tag">${drifting.length > MAX_TILES ? `${MAX_TILES} of ${drifting.length}` : drifting.length}</span></h2><ul class="touch">${tiles}</ul>${drifting.slice(0, MAX_TILES).map((who) => html`<dialog class="sheet" id="ignore-${who.person.slug}" aria-label="Remind me about ${who.person.name}">${ignoreForm(who, notes)}<button class="cancel">Cancel</button></dialog>`)}</section>`}
@@ -326,7 +329,7 @@ export function addTraitPage(trait: Trait, person: Person, notes: Notes, view: V
   const rows = [...all.filter(({ key }) => mine.has(key)), ...all.filter(({ key }) => !mine.has(key))];
   return page(title, view, html`${topLine(title, view, `${personUrl(person.slug)}/${trait}`, { pass: true, parent: person })}
 <h1>${title}</h1>${traitForm(trait, person)}
-<form method="post" action="${personUrl(person.slug)}/${trait}"><ul class="options">${rows.map(({ key, name, words }) => html`<li data-name="${fold(words)}">${mine.has(key) ? html`<span>${words}</span><button class="remove" name="remove" value="${key}" aria-label="Remove ${words}">${CROSS}</button>` : html`<button name="name" value="${name}">${words}</button>`}</li>`)}</ul></form>`, false);
+<form method="post" action="${personUrl(person.slug)}/${trait}"><ul class="options">${rows.map(({ key, name, words }) => html`<li data-name="${fold(words)}">${mine.has(key) ? html`<span>${words}</span><button class="remove" name="remove" value="${key}" aria-label="Remove ${words}">${CROSS}</button>` : html`<button name="name" value="${name}">${words}</button>`}</li>`)}</ul></form>`, MENU);
 }
 
 /** A person's skills or interests. One that someone else has too is a link to everyone with it. */
@@ -411,15 +414,15 @@ export function followUpPage(person: Person, today: string, view: View = PLAIN, 
   const chosen = choices.some(([, date]) => date === draft?.when) ? draft?.when : choices[0]![1];
   const waiting = person.followUp;
   return page(`Follow up with ${person.name}`, view, html`${topLine("Follow up", view, `${url}/follow-up`, { pass: true, parent: person })}
-<h1>Follow up with ${person.first}</h1>
+<h1 class="short">Follow up with ${person.first}</h1>
 <form class="panel stack" method="post" action="${url}/follow-up">
 ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 ${waiting && html`<p role="${draft && !draft.problem ? "alert" : "note"}">This will replace “${waiting.title}” (${dueText(waiting.due, today)}).</p><input type="hidden" name="replaces" value="${waitingKey(waiting)}">`}
-<label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
+<label class="field">What<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
 <div class="end"><a class="drop" href="${url}">Cancel</a><button class="save">${waiting ? "Replace" : "Save follow-up"}</button></div>
-</form>`, false);
+</form>`, MENU);
 }
 
 /** The whole row opens the company, except a city that someone in your notes lives in, which opens that city. */
@@ -523,7 +526,7 @@ export function settingsPage(view: View = PLAIN): string {
   return page("Settings", view, html`${topLine("Settings", view, "/settings")}
 <div><h1>Settings</h1><p class="s">Saved for this phone or computer only.</p></div>
 <form class="swap stack" method="post" action="/settings" data-leave><section class="panel"><h2>Colour</h2><div class="colours">${colours}</div></section>
-<div class="columns">${parts}</div></form>`, false);
+<div class="columns">${parts}</div></form>`, MENU);
 }
 
 /** Everyone, A to Z. Anyone who doesn't match what was typed is sent hidden, so the box can bring them back. */
@@ -536,7 +539,7 @@ export function peoplePage(notes: Notes, typed = "", view: View = PLAIN): string
   return page("People", view, html`${topLine("People", view, "/people")}
 <h1>People</h1>
 ${searchBox(typed)}
-<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, false);
+<ul class="people">${people.map(({ person, about, name, more, match }) => html`<li data-name="${name}" data-more="${more}" ${match > 1 && html`hidden`}><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about}</span></span></a></li>`)}</ul><p class="empty" ${people.some(({ match }) => match < 2) && html`hidden`}>Nobody matches that.</p>`, MENU);
 }
 
 export const notFoundPage = (view: View = PLAIN): string =>

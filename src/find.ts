@@ -1,5 +1,5 @@
 // Finding someone by typing part of a name, in a panel that swipes in from the right.
-// Swiping in from the left shows the lists and dates to browse instead.
+// Swiping in from the left, or the icon at the top left, shows the menu instead.
 // `fold` and `rank` run on the server for the plain /people page, and are copied into the page for the panel.
 
 /** "Hélène O'Brien-Roy" becomes "helene obrien roy", so nobody has to type accents or punctuation. */
@@ -52,7 +52,7 @@ const find = () => {
 addEventListener("click", (e) => {
   if (panel && e.target.closest(".find")) { e.preventDefault(); e.stopImmediatePropagation(); find(); }
   else if (e.target.closest("[data-lookup]")) { e.preventDefault(); e.stopImmediatePropagation(); lookUp(e.target.closest("[data-lookup]")); }
-  else if (e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); panel.close(); filters.showModal(); }
+  else if (filters && e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); filters.showModal(); }
   else if (e.target.matches(".side") || e.target.closest(".side a, .side .close")) e.target.closest(".side").close();
 });
 // "Add" opens a menu of every skill or interest in the notes, which typing narrows down.
@@ -117,6 +117,7 @@ addEventListener("touchend", (e) => {
   from = undefined;
   if (slow || Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(y)) return;
   const shown = document.querySelector(".side[open]");
+  if (shown) { if (x > 0 === (shown !== filters)) shown.close(); return; }
   // Settings came from the left, so a swipe to the left puts it away: back to the page it was opened from.
   if (document.querySelector("[data-leave]")) {
     if (x > 0) return;
@@ -125,8 +126,7 @@ addEventListener("touchend", (e) => {
     return;
   }
   if (!panel) return;
-  if (shown) { if (x > 0 === (shown !== filters)) shown.close(); }
-  else if (x > 0) filters.showModal();
+  if (x > 0) filters.showModal();
   else find();
 });
 }`;

@@ -434,7 +434,11 @@ test("finding someone: accents and punctuation don't matter, and names come befo
   assert.equal(shown(none.body).length, 0);
   assert.match(none.body, /<p class="empty" >Nobody matches/);
   assert.match((await get("/")).body, /<a class="find" href="\/people"/);
-  assert.doesNotMatch((await get("/person/fiona-obrien/follow-up")).body, /<dialog/);
+  const form = (await get("/person/fiona-obrien/follow-up")).body;
+  assert.doesNotMatch(form, /class="(find|side finder)"/);
+  for (const page of [form, (await get("/")).body, (await get("/nope")).body, (await get("/settings")).body]) {
+    assert.match(page, /<a class="bars" href="\/browse" aria-label="Menu" data-filters>[^]*<dialog class="side filters"/);
+  }
 });
 
 test("a picture is the first image under the heading, and nothing outside the notes can be one", () => {
