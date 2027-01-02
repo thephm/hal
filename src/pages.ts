@@ -24,8 +24,6 @@ const SCRIPT = `{
 const $ = (s) => document.querySelector(s), rows = [".week", ".touch"];
 const places = () => rows.map((s) => $(s)?.scrollLeft);
 const putBack = (at) => rows.forEach((s, i) => { if ($(s) && at[i] != null) $(s).scrollLeft = at[i]; });
-// A long trail shows its end, also once the letters change size.
-const toEnd = () => { const list = $(".crumbs"); if (list) list.scrollLeft = list.scrollWidth; };
 const week = $(".week"), day = $(".week [aria-current]");
 if (week && day) {
   let at;
@@ -54,14 +52,13 @@ addEventListener("submit", async (e) => {
     if (form.matches(".look")) {
       // Only the button changes, so anything half typed stays.
       $(".looks").replaceWith(fresh.querySelector(".looks"));
-      toEnd();
+      dispatchEvent(new Event("resize"));
       return $(".look button").focus({ preventScroll: true });
     }
     const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
     fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
-    toEnd();
     document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
     // Ready for the next one.
     if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
@@ -186,7 +183,7 @@ const lookToggle = (look: Look, from: string): Html =>
   html`<span class="looks">${look === "auto" ? html`${lookButton("light", from, "by-day")}${lookButton("dark", from, "by-night")}` : lookButton(look, from)}</span>`;
 
 /** The first line of every page but Today: the way back, and the look button. */
-const HOME = html`<li><a href="/" aria-label="Today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 4l8.5 7.5M6 9.5V20h12V9.5"/></svg></a></li>`;
+const HOME = html`<li><a href="/">Home</a></li>`;
 /** The trail to this page, and the look button. `pass` is for a page that the trail should leave out, such as a form. */
 const topLine = (here: string, look: Look, from: string, { pass = false, parent }: { pass?: boolean; parent?: Person } = {}): Html =>
   html`<div class="top" ${pass && html`data-pass`}><nav aria-label="Where you are"><ol class="crumbs">${HOME}${parent && html`<li><a href="${personUrl(parent.slug)}">${parent.name}</a></li>`}<li aria-current="page">${here}</li></ol></nav>${lookToggle(look, from)}</div>`;
@@ -358,7 +355,7 @@ ${draft?.problem && html`<p class="late" role="alert">${draft.problem}</p>`}
 <label class="field">What needs doing?<input name="title" value="${draft?.title ?? ""}" maxlength="${MAX_TITLE}" placeholder="Lunch to catch up" autocomplete="off" required autofocus></label>
 <fieldset><legend>When</legend><div class="chips">${choices.map(([label, date]) => html`<label class="chip"><input type="radio" name="when" value="${date}" ${date === chosen && html`checked`}>${label}</label>`)}</div></fieldset>
 <label class="field">Or pick a day<input type="date" name="date" min="${today}" value="${draft?.date ?? ""}"></label>
-<div class="end"><button class="save">Save follow-up</button><a class="drop" href="${url}">Cancel</a></div>
+<div class="end"><a class="drop" href="${url}">Cancel</a><button class="save">Save follow-up</button></div>
 </form>`, false);
 }
 
@@ -374,10 +371,10 @@ const everyone = (notes: Notes): Person[] => {
   const byName = new Intl.Collator("en");
   return [...notes.people.values()].sort((a, b) => byName.compare(a.name, b.name));
 };
-const personRow = (person: Person, about: (string | undefined)[]): Html =>
-  html`<li><a class="tie" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${about.filter(Boolean).join(", ")}</span></span></a></li>`;
+const personCard = (person: Person, about: (string | undefined)[]): Html =>
+  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${about.filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}</a></li>`;
 const peoplePanel = (heading: string, people: Html[], none: string): Html =>
-  html`<section class="panel"><h2 class="between">${heading}<span class="tag">${people.length}</span></h2>${people.length ? html`<ul>${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
+  html`<section><h2 class="between">${heading}<span class="tag">${people.length}</span></h2>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
 
 /** Who you know at a company: those there now, then those who have left. */
 export function companyPage(slug: string, notes: Notes, look: Look = "auto"): string | undefined {
@@ -388,7 +385,7 @@ export function companyPage(slug: string, notes: Notes, look: Look = "auto"): st
     const shown = held.findLast((p) => p.current) ?? held.at(-1);
     if (!shown) continue;
     company ??= shown.company;
-    (shown.current && !hasDied(person) ? now : before).push(personRow(person, [shown.title, shown.when]));
+    (shown.current && !hasDied(person) ? now : before).push(personCard(person, [shown.title, shown.when]));
   }
   if (!company) return undefined;
   return page(company.name, look, html`${topLine(company.name, look, companyUrl(company))}
@@ -401,7 +398,7 @@ export function cityPage(slug: string, notes: Notes, look: Look = "auto"): strin
   const named = slug ? everyone(notes).filter((person) => slugOf(person.city) === slug) : [];
   const city = named[0]?.city;
   if (!city) return undefined;
-  const people = named.filter((person) => !hasDied(person)).map((person) => personRow(person, [person.title, employer(person)?.name]));
+  const people = named.filter((person) => !hasDied(person)).map((person) => personCard(person, [person.title, employer(person)?.name]));
   return page(city, look, html`${topLine(city, look, cityUrl(city))}
 <h1>${city}</h1>
 ${peoplePanel("People", people, "Nobody you know is there now.")}`);
@@ -415,7 +412,7 @@ export function traitPage(trait: Trait, name: string, notes: Notes, look: Look =
   const title = traitWords(people[0]![trait].find((has) => traitKey(has) === key)!);
   return page(title, look, html`${topLine(title, look, traitUrl(trait, name))}
 <div><h1>${title}</h1><p class="s">${TRAITS[trait].title}</p></div>
-${peoplePanel("People", people.map((person) => personRow(person, [person.title, employer(person)?.name])), "")}`);
+${peoplePanel("People", people.map((person) => personCard(person, [person.title, employer(person)?.name])), "")}`);
 }
 
 /** The people with one tag: a list, or friends or family. */
@@ -424,7 +421,7 @@ export function listPage(tag: string, notes: Notes, look: Look = "auto"): string
   const title = list ? `${list.letter} list` : Object.hasOwn(TAGS, tag) ? TAGS[tag] : undefined;
   if (!title) return undefined;
   const people = everyone(notes).filter((person) => person.tags.includes(tag) && !hasDied(person))
-    .map((person) => personRow(person, [person.title, employer(person)?.name]));
+    .map((person) => personCard(person, [person.title, employer(person)?.name]));
   return page(title, look, html`${topLine(title, look, `/list/${tag}`)}
 <div><h1>${title}</h1>${list && html`<p class="s">${list.meaning}</p>`}</div>
 ${peoplePanel("People", people, "Nobody yet.")}`);

@@ -484,7 +484,7 @@ test("a company page lists who is there now, then alumni", async () => {
 
 test("a city page lists the people there", async () => {
   assert.match((await get("/person/gareth-pugh")).body, /<a class="company" href="\/city\/st-johns">St. John&#39;s<\/a>/);
-  const names = (html: string) => [...html.matchAll(/class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const names = (html: string) => [...html.matchAll(/class="tile" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
   const montreal = await get("/city/montreal");
   assert.match(montreal.body, /<h1>Montréal<\/h1>/);
   assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
@@ -495,7 +495,7 @@ test("a city page lists the people there", async () => {
 });
 
 test("lists and dates can be browsed", async () => {
-  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tie|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const names = (html: string) => [...html.matchAll(/<li><a class="(?:tile|row)" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
   const list = (await get("/list/alist")).body;
   assert.match(list, /<h1>A list<\/h1>/);
   assert.deepEqual(names(list), ["fiona-obrien", "rosa-delgado"]);

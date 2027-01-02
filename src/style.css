@@ -64,14 +64,16 @@ dialog::backdrop{background:#0008}
 .filters .stack{padding-bottom:16px}
 .looks{flex:none}
 .top nav{flex:1 1 auto;min-width:0}
-/* One line: a long trail scrolls sideways and starts at its end. */
+/* One line: names shorten to fit, those between Home and here first. Opened with its "…", the whole trail scrolls sideways. */
 .crumbs{display:flex;align-items:center;margin:0 0 0 -8px;padding:0;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;white-space:nowrap}
 .crumbs::-webkit-scrollbar{display:none}
-.crumbs li{flex:none;display:flex;align-items:center;color:var(--soft)}
-.crumbs li+li::before{content:"";width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:-2px}
-.crumbs a{display:flex;align-items:center;min-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
-.crumbs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.crumbs [aria-current]::before{margin-right:8px}
+.crumbs li{flex:0 1000000 auto;min-width:0;display:flex;align-items:center;color:var(--soft)}
+.crumbs li[hidden]{display:none}
+.crumbs li:first-child,.crumbs li:has(button),.crumbs.unfolded li{flex:none}
+.crumbs li:not(:last-child)::after{content:"";flex:none;width:6px;height:6px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 2px 0 -2px}
+.crumbs a,.crumbs button{overflow:hidden;text-overflow:ellipsis;line-height:44px;padding:0 8px;font-weight:500;color:var(--blue)}
+.crumbs button{min-width:36px;border:0;background:none;font-family:inherit;font-size:inherit}
+.crumbs [aria-current]{display:block;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
 .finder .back{flex:none}
 .finder .search{margin-right:48px}
 .finder .people{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px 16px}
@@ -105,6 +107,10 @@ dialog::backdrop{background:#0008}
 /* Drawn as a background, since a border would curl up at the round corners. */
 .late-edge{--edge-color:var(--late)}.soon-edge{--edge-color:var(--gold)}
 .touch .tile{padding-bottom:16px;background:linear-gradient(var(--edge-color) 0 0) bottom/100% 5px no-repeat var(--panel)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;padding-top:8px}
+.cards .tile{display:flex;flex-direction:column;align-items:center;text-align:center;height:100%;padding:14px 4px}
+.cards .face{width:64px;height:64px;margin-bottom:8px;font-size:21px}
+.cards .t{font-weight:600;line-height:1.25}
 .top{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 -4px}
 .back{display:inline-flex;align-items:center;min-height:44px;font-weight:500;color:var(--blue)}
 .link{display:flex;align-items:center;min-height:44px;margin:-6px 0 -10px;color:var(--blue)}
