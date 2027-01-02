@@ -5,6 +5,9 @@
 export const fold = (text: string): string =>
   text.normalize("NFD").replace(/[\p{M}'’]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+/** The name as it goes in an address: "St. John's" becomes "st-johns", however it was typed. */
+export const slugOf = (name: string): string => fold(name).replace(/ /g, "-");
+
 /** 0 when every typed word starts a word of the name, 1 when it takes the job or city too, 2 for no match. */
 export const rank = (name: string, more: string, typed: string): number => {
   const words = typed.split(" ").filter(Boolean);

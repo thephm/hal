@@ -7,7 +7,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseDocument } from "yaml";
 import { isDate } from "./dates.ts";
-import { fold } from "./find.ts";
+import { slugOf } from "./find.ts";
 import { isImage, pictureIn, Pictures } from "./pictures.ts";
 
 export interface Link { name: string; slug?: string; role: string; closeness?: number }
@@ -124,7 +124,7 @@ function parsePosition(line: string): Position {
   };
 }
 
-const companyOf = (name: string): Company => ({ name, slug: fold(name).replace(/ /g, "-") });
+const companyOf = (name: string): Company => ({ name, slug: slugOf(name) });
 
 export function parsePerson(text: string, fileName: string): Person | undefined {
   const { fields, body } = parseNote(text);
@@ -142,7 +142,7 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     first: one(fields.first_name) || name.split(" ")[0]!,
     tags,
     title: one(fields.title),
-    city: one(fields.city),
+    city: plain(one(fields.city)),
     phone: one(fields.mobile) || one(fields.phone),
     email: one(fields.email),
     birthday: one(fields.birthday),

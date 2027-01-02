@@ -480,3 +480,15 @@ test("a company page lists who is there now, then alumni", async () => {
   assert.equal((await get("/company/nowhere")).status, 404);
   assert.equal((await post("/look", { look: "dark", from: "/company/clavius-consulting" })).headers.location, "/company/clavius-consulting");
 });
+
+test("a city page lists the people there", async () => {
+  assert.match((await get("/person/gareth-pugh")).body, /<a class="company" href="\/city\/st-johns">St. John&#39;s<\/a>/);
+  const names = (html: string) => [...html.matchAll(/class="tie" href="\/person\/([^"]+)"/g)].map((m) => m[1]);
+  const montreal = await get("/city/montreal");
+  assert.match(montreal.body, /<h1>Montréal<\/h1>/);
+  assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
+  // Arthur Bell lived in Ottawa too.
+  assert.deepEqual(names((await get("/city/ottawa")).body), ["marguerite-chen", "priya-raman"]);
+  assert.equal((await get("/city/nowhere")).status, 404);
+  assert.equal((await post("/look", { look: "dark", from: "/city/ottawa" })).headers.location, "/city/ottawa");
+});

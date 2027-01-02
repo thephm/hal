@@ -11,7 +11,7 @@ import { isList } from "./lists.ts";
 import { isLook, lookCookie, lookFrom } from "./look.ts";
 import { addFollowUp, addNote, MAX_NOTE, MAX_TITLE, setDone, setList, setSnooze } from "./write.ts";
 import { type Notes, plain, readFollowUps, readLastConversation, readNotes } from "./notes.ts";
-import { companyPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
+import { cityPage, companyPage, DAYS_AHEAD, type Draft, followUpPage, ignorePage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, todayPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
@@ -101,7 +101,7 @@ export async function createApp(folder: string, today: () => string = localToday
     const goTo = (url: string) => void response.writeHead(303, { ...HEADERS, Location: url }).end();
     const path = request.url ?? "/";
     const look = lookFrom(request.headers.cookie);
-    const from = /^\/(?:\?day=\d{1,2}|people|company\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
+    const from = /^\/(?:\?day=\d{1,2}|people|(?:company|city)\/[\w%.~!'()*-]+|person\/[\w%.~!'()*-]+(?:\/follow-up|\/ignore)?)?$/.exec(form.get("from") ?? "")?.[0] ?? "/";
 
     if (path === "/look") {
       const chosen = field("look");
@@ -207,9 +207,9 @@ export async function createApp(folder: string, today: () => string = localToday
       if (!image) return void response.writeHead(404, HEADERS).end();
       return void response.writeHead(200, { ...HEADERS, "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" }).end(image);
     }
-    const company = /^\/company\/([^/]+)$/.exec(path)?.[1];
-    if (company) {
-      const found = companyPage(safeDecode(company), notes, look);
+    const [, group, name] = /^\/(company|city)\/([^/]+)$/.exec(path) ?? [];
+    if (group && name) {
+      const found = (group === "city" ? cityPage : companyPage)(safeDecode(name), notes, look);
       return send(request, response, found ? 200 : 404, found ?? notFoundPage(look));
     }
     const ignoring = /^\/person\/([^/]+)\/ignore$/.exec(path)?.[1];

@@ -33,6 +33,7 @@ People follow the [hal_md](https://github.com/thephm/hal_md) layout: `People/<sl
 - **Pictures** are the first image under the person's heading, such as `![[media/fiona-obrien.jpg]]`. Without one, HAL looks for a file named after their slug, such as `fiona-obrien.jpg`, beside the note, in a `media` folder or in `Attachments`. JPG, JPEG, PNG, WebP and GIF work. HAL sends the phone a small copy and leaves the original alone.
 - **The dates** go five weeks ahead. Anything late counts under today.
 - **Birthdays, anniversaries and death days** come from `birthday`, `anniversary` and `deathday` on a person, as `YYYY-MM-DD` or `MM-DD`. Each shows on its own day, with a yellow dot under the date. February 29 is kept on the 28th in other years. Nobody tagged `ex`, `avoid`, `dislike`, `arch-nemesis` or `flist` is listed.
+- **Cities** come from `city` on a person. Tapping one lists everyone living who has the same city, whatever the accents or capitals.
 - **Companies** come from `## Positions`, written as `Fry Cook, [[Krusty Krab]], [[Bikini Bottom]], 1990 to 1993`. The first link is the company, and tapping it lists everyone you know there. `#current` or `to now` puts someone under People; everyone else is under Alumni. A company without a link is recognized if another note links to it.
 - **Notes** are the bullets under `## Notes`, and the latest dated line under `## Life Events`.
 
