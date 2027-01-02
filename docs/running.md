@@ -53,7 +53,13 @@ followup_title: Call about the pilot customer list
 followup_date: 2026-12-31
 ```
 
-It needs the date to show up. Ticking it off adds `followup_done` with the day, and it stays on the page, crossed out, until the day is over. Tapping the circle again takes that line away. Saving a new one replaces the old one; if that isn't ticked off yet, HAL tells you what you are about to replace first.
+It needs the date to show up. Ticking it off empties both fields and adds a line at the top of `## Notes`, with the day it was done:
+
+```
+- [x] 2026-12-31: Call about the pilot customer list
+```
+
+It stays on the page, crossed out, until the day is over, and tapping the circle again puts it back. Saving a new follow-up over one that isn't ticked off replaces it, and HAL tells you which one first.
 
 ## Checking a change
 

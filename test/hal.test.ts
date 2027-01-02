@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { withFollowUp, withItem, withLine, withList, withNote, withoutItem } from "../src/write.ts";
+import { withDone, withFollowUp, withItem, withLine, withUndone, withList, withNote, withoutItem } from "../src/write.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { listPage, todayPage } from "../src/pages.ts";
@@ -110,8 +110,7 @@ test("ignores notes that aren't people and follow-ups without a date", () => {
   assert.deepEqual(parseNote("---\n- a\n---\nhi"), { fields: {}, body: "hi" });
   const followUp = (extra: string) => parsePerson(`---\ntags: [person]\nslug: a\n${extra}\n---\n`, "A.md")!.followUp;
   assert.deepEqual(followUp("followup_title: Call [[A]]\nfollowup_date: 2026-12-31"), { title: "Call A", person: "a", due: TODAY, done: "" });
-  assert.equal(followUp("followup_date: 2026-12-31\nfollowup_done: 2026-12-30")?.done, "2026-12-30");
-  assert.equal(followUp("followup_date: 2026-12-31\nfollowup_done: true")?.done, "done");
+  assert.equal(followUp("followup_title:\nfollowup_date:"), undefined);
   assert.equal(followUp("followup_date: 2026-12-31")?.title, "Follow up");
   assert.equal(followUp("followup_title: Call\nfollowup_date: soon"), undefined);
 });
@@ -235,13 +234,25 @@ test("answers only what it should", async () => {
 });
 
 test("a follow-up changes only its own lines in the note", () => {
-  const note = "---\r\ntags: [person] # mine\r\nfollowup_done:\r\ncity: Ottawa\r\n---\r\n\r\n# Call\r\nfollowup_done: not this\r\n";
-  const done = withLine(note, "followup_done", TODAY);
-  assert.equal(done, note.replace("followup_done:\r\n", "followup_done: 2026-12-31\r\n"));
-  assert.equal(withLine(done, "followup_done", undefined), note.replace("followup_done:\r\n", ""));
-  assert.throws(() => withLine("no frontmatter", "followup_done", TODAY));
+  const note = "---\r\ntags: [person] # mine\r\nlast_contact:\r\ncity: Ottawa\r\n---\r\n\r\n# Call\r\nlast_contact: not this\r\n";
+  const set = withLine(note, "last_contact", TODAY);
+  assert.equal(set, note.replace("last_contact:\r\n", "last_contact: 2026-12-31\r\n"));
+  assert.equal(withLine(set, "last_contact", undefined), note.replace("last_contact:\r\n", ""));
+  assert.throws(() => withLine("no frontmatter", "last_contact", TODAY));
 
-  assert.equal(withFollowUp(done, "Lunch", TODAY), note.replace("followup_done:\r\n", "").replace("Ottawa\r\n", "Ottawa\r\nfollowup_title: Lunch\r\nfollowup_date: 2026-12-31\r\n"));
+  const lunch = withFollowUp(note, "Lunch", "2027-01-05");
+  assert.equal(lunch, note.replace("Ottawa\r\n", "Ottawa\r\nfollowup_title: Lunch\r\nfollowup_date: 2027-01-05\r\n"));
+  const done = withDone(lunch, TODAY);
+  assert.match(done, /\r\nfollowup_title:\r\nfollowup_date:\r\n---/);
+  assert.match(done, /\r\n## Notes\r\n\r\n- \[x\] 2026-12-31: Lunch\r\n$/);
+  assert.equal(withUndone(done, TODAY, "Lunch", "2027-01-05"), `${lunch}\r\n## Notes\r\n\r\n`);
+  assert.throws(() => withUndone(done, TODAY, "Dinner", "2027-01-05"));
+  // Links and punctuation survive there and back.
+  const busy = withFollowUp("---\ntags: [person]\n---\n\n## Notes\n\n- [x] 2026-12-31: Old\n- Other\n", "Call: [[Patrick Star]] #1", TODAY);
+  const ticked = withDone(busy, TODAY);
+  assert.match(ticked, /## Notes\n\n- \[x\] 2026-12-31: Call: \[\[Patrick Star\]\] #1\n- \[x\] 2026-12-31: Old\n- Other\n$/);
+  assert.equal(withUndone(ticked, TODAY, "Call: Patrick Star #1", TODAY), busy);
+
   const folded = "---\ntags: [person]\nfollowup_title: >-\n  Ask about\n  the boat\nfollowup_date: 2026-01-01\ncity: Ottawa\n---\n";
   for (const title of ["Lunch: #1, \"maybe\"", "- yes", "null", "2026-12-31", "'", "[[Luc]] & co", "x ".repeat(100).trim()]) {
     const { fields } = parseNote(withFollowUp(folded, title, TODAY));
@@ -261,14 +272,22 @@ test("a follow-up can be added, ticked off, brought back and replaced", async ()
   assert.equal((await post(url, fields)).status, 303, "a double tap is not a second one");
   assert.match((await get("/")).body, /Lunch: &#60;b&#62;catch up/);
 
-  const done = await post(`${url}/done`, { from: "/?day=1" });
+  const title = fields.title;
+  await post(`${url}/done`, { title: "Something else" });
+  assert.equal(await readFile(LUC(), "utf8"), original, "a stale page can't tick off another one");
+  const done = await post(`${url}/done`, { title, from: "/?day=1" });
   assert.equal(done.headers.location, "/?day=1");
   const after = (await get(String(done.headers.location))).body;
   assert.match(after, /class="row done">.*Not done after all: Lunch/);
   assert.doesNotMatch(after, /Mark done: Lunch/);
-  assert.match(await readFile(LUC(), "utf8"), /\nfollowup_done: 2026-12-31\n/);
+  const finished = await readFile(LUC(), "utf8");
+  assert.match(finished, /\nfollowup_title:\nfollowup_date:\n/);
+  assert.match(finished, /\n## Notes\n\n- \[x\] 2026-12-31: Lunch: <b>catch up<\/b>\n- /);
+  assert.match((await get("/person/luc-tremblay")).body, /<li>✓ Lunch: &#60;b&#62;catch up&#60;\/b&#62;<span class="s">December 31, 2026/);
+  await post(`${url}/done`, { title });
+  assert.equal(await readFile(LUC(), "utf8"), finished, "a double tap adds one note");
 
-  const undone = await post(`${url}/undo`, { from: "https://evil.example" });
+  const undone = await post(`${url}/undo`, { title, from: "https://evil.example" });
   assert.equal(undone.headers.location, "/");
   assert.match((await get("/")).body, /Mark done: Lunch/);
   assert.equal(await readFile(LUC(), "utf8"), original);
@@ -286,10 +305,15 @@ test("a follow-up can be added, ticked off, brought back and replaced", async ()
   assert.match(await readFile(LUC(), "utf8"), /\nfollowup_title: Send the map\nfollowup_date: 2027-01-07\n/);
 
   // A finished one makes way without asking.
-  await post(`${url}/done`, {});
+  await post(`${url}/done`, { title: "Send the map" });
   assert.doesNotMatch((await get(url)).body, /will replace/);
   assert.equal((await post(url, { title: "Ski day", when: "2027-01-07" })).status, 303);
-  assert.doesNotMatch(await readFile(LUC(), "utf8"), /followup_done|Send the map/);
+  const next = await readFile(LUC(), "utf8");
+  assert.match(next, /\nfollowup_title: Ski day\nfollowup_date: 2027-01-07\n[^]*- \[x\] 2026-12-31: Send the map\n/);
+  // With another one waiting, the finished one can't come back over it.
+  assert.doesNotMatch((await get("/person/luc-tremblay")).body, /Not done after all/);
+  await post(`${url}/undo`, { title: "Send the map" });
+  assert.equal(await readFile(LUC(), "utf8"), next);
   assert.ok((await readdir(join(folder, "People", "luc-tremblay"))).every((name) => !name.endsWith(".tmp")), "no drafts left behind");
   await writeFile(LUC(), before);
 });
@@ -305,7 +329,8 @@ test("bad or foreign forms change nothing", async () => {
   }
   for (const origin of ["http://evil.example", "null", ""]) assert.equal((await post(url, good, { origin })).status, 403, origin);
   assert.equal((await post(url, { ...good, title: "x".repeat(9000) })).status, 413);
-  assert.equal((await post("/person/gareth-pugh/follow-up/done", {})).status, 404, "nothing to tick off");
+  await post(`${url}/done`, { title: "" });
+  await post(`${url}/undo`, { title: "" });
   assert.equal((await post("/person/..%2Ffiona-obrien/follow-up/done", {})).status, 404);
   assert.equal((await post("/person/nobody/follow-up", good)).status, 404);
   assert.equal(await readFile(LUC(), "utf8"), before);

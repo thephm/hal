@@ -42,12 +42,14 @@ export interface Person {
   lastContact?: string;
   /** Losing touch leaves them out before this day; empty when it never was put off. */
   snoozedUntil: string;
-  /** From `followup_title`, `followup_date` and `followup_done`. */
+  /** The next step, from `followup_title` and `followup_date`. */
   followUp?: FollowUp;
+  /** The ones ticked off, which are notes such as "- [x] 2026-12-31: Book coffee". */
+  finished: FollowUp[];
   /** The newest conversation file, read only when the person's page opens. */
   lastFile?: string;
 }
-/** `person` is their slug; `done` is the day it was ticked off, or empty. */
+/** `person` is their slug; `done` is the day it was ticked off, or empty. A finished one is a note, which doesn't say when it was due. */
 export interface FollowUp { title: string; person: string; due: string; done: string }
 export interface Notes { people: Map<string, Person>; followUps: FollowUp[]; skipped: string[] }
 
@@ -162,15 +164,29 @@ export function parsePerson(text: string, fileName: string): Person | undefined 
     ...(keepInTouch > 0 && { keepInTouch }),
     ...(isDate(lastContact) && { lastContact }),
     ...(followUp && { followUp }),
+    finished: finishedIn(body, slug),
   };
 }
+
+/** What a next step without a title is called. */
+export const UNTITLED = "Follow up";
 
 /** The one next step for someone. Without a date there is nothing to show it on, so it waits until it has one. */
 function followUpIn(fields: Fields, person: string): FollowUp | undefined {
   const due = one(fields.followup_date);
   if (!isDate(due)) return undefined;
-  const done = one(fields.followup_done) || (fields.followup_done ? "done" : "");
-  return { title: plain(one(fields.followup_title)) || "Follow up", person, due, done };
+  return { title: plain(one(fields.followup_title)) || UNTITLED, person, due, done: "" };
+}
+
+const finishedIn = (body: string, person: string): FollowUp[] => bullets(body, "notes").flatMap((line) => {
+  const { done, title } = finishedNote(line) ?? {};
+  return done && title ? { title: plain(title), person, due: done, done } : [];
+});
+
+/** Reads "[x] 2026-12-31: Book coffee". */
+export function finishedNote(line: string): { done: string; title: string } | undefined {
+  const [, done = "", title = ""] = /^\[x\] (\d{4}-\d{2}-\d{2}): (.+)$/i.exec(line) ?? [];
+  return isDate(done) ? { done, title } : undefined;
 }
 
 /** The opening words of a conversation, for the person's page. */
@@ -205,13 +221,21 @@ async function readText(path: string, skipped: string[], use: (text: string) => 
   }
 }
 
-/** Everyone's next step, soonest first. */
-export const followUpsOf = (people: Iterable<Person>): FollowUp[] => [...people].flatMap((person) => person.followUp ?? [])
+export const followUpKey = ({ person, title }: FollowUp): string => `${person} ${title}`;
+
+/** Everyone's next step and what was ticked off, soonest first. `wasDue` has the day for the ones ticked off since HAL started. */
+export const followUpsOf = (people: Iterable<Person>, wasDue: Map<string, string> = new Map()): FollowUp[] => [...people]
+  .flatMap((person) => [...(person.followUp ? [person.followUp] : []), ...person.finished.map((f) => ({ ...f, due: wasDue.get(followUpKey(f)) ?? f.due }))])
   .sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
 
 /** What the note says now, which may be newer than what HAL last read. */
-export async function readFollowUp(person: Person): Promise<FollowUp | undefined> {
-  return followUpIn(parseNote(await readFile(person.path, "utf8")).fields, person.slug);
+export async function rereadFollowUps(person: Person): Promise<void> {
+  const { fields, body } = parseNote(await readFile(person.path, "utf8"));
+  const followUp = followUpIn(fields, person.slug);
+  if (followUp) person.followUp = followUp;
+  else delete person.followUp;
+  person.finished = finishedIn(body, person.slug);
+  person.notes = bullets(body, "notes").map(plain).filter(Boolean);
 }
 
 export async function readNotes(folder: string, today: string): Promise<Notes> {

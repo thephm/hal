@@ -1,19 +1,19 @@
 // The only code that writes to the notes folder. In a person's note it changes the list tag, the next step
-// (`followup_title`, `followup_date`, `followup_done`), `snoozed_until`, `last_contact`, added or removed `skills` and `interests`, and new lines under "## Notes".
+// (`followup_title` and `followup_date`), `snoozed_until`, `last_contact`, added or removed `skills` and `interests`, and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { isList } from "./lists.ts";
-import { bullets, many, parseNote } from "./notes.ts";
+import { bullets, finishedNote, many, parseNote, plain, UNTITLED } from "./notes.ts";
 import { type Trait, traitKey } from "./traits.ts";
 
 export const MAX_TITLE = 200;
 export const MAX_NOTE = 1000;
 
-type Line = "snoozed_until" | "last_contact" | "followup_title" | "followup_date" | "followup_done";
+type Line = "snoozed_until" | "last_contact" | "followup_title" | "followup_date";
 
-/** Sets or clears one line, such as `last_contact: 2026-12-31`, and leaves every other character of the note alone. */
+/** Sets one line, such as `last_contact: 2026-12-31`, or takes it out, and leaves every other character of the note alone. */
 export function withLine(text: string, field: Line, value: string | undefined): string {
   const match = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n)(---[ \t]*(?:\r?\n|$))/.exec(text);
   if (!match) throw new Error("The note has no frontmatter");
@@ -24,21 +24,39 @@ export function withLine(text: string, field: Line, value: string | undefined): 
   // A value written over several lines has its later ones indented; they go with it.
   let inside = false;
   const lines = before.filter((line) => !(inside = named.test(line) || (inside && /^[ \t]+\S/.test(line))));
-  if (value) lines.splice(at < 0 ? lines.length : at, 0, `${field}: ${value}`);
+  if (value !== undefined) lines.splice(at < 0 ? lines.length : at, 0, `${field}:${value && ` ${value}`}`);
   return open + lines.join(newline) + newline + close + text.slice(all.length);
 }
 
-/** Puts a next step in the note, in place of the one there, finished or not. */
+/** Puts a next step in the note, in place of the one there, or empties its two fields. No other field may change. */
 export function withFollowUp(text: string, title: string, due: string): string {
-  const quoted = stringify(title, { lineWidth: 0 }).trimEnd();
-  const after = withLine(withLine(withLine(text, "followup_title", quoted), "followup_date", due), "followup_done", undefined);
-  // Read it back: the next step must be the only thing that changed.
-  const split = ({ followup_title, followup_date, followup_done, ...others }: Record<string, unknown>) =>
-    JSON.stringify([others, followup_title, followup_date, followup_done]);
-  if (split(parseNote(after).fields) !== split({ ...parseNote(text).fields, followup_title: title, followup_date: due, followup_done: undefined })) {
+  const quoted = title && stringify(title, { lineWidth: 0 }).trimEnd();
+  const after = withLine(withLine(text, "followup_title", quoted), "followup_date", due);
+  const split = ({ followup_title, followup_date, ...others }: Record<string, unknown>) => JSON.stringify([others, followup_title ?? "", followup_date ?? ""]);
+  if (split(parseNote(after).fields) !== split({ ...parseNote(text).fields, followup_title: title, followup_date: due })) {
     throw new Error("Could not save the follow-up safely");
   }
   return after;
+}
+
+/** Turns the next step into a checked line at the top of "## Notes", and leaves its two fields empty for the next one. */
+export function withDone(text: string, done: string): string {
+  const title = String(parseNote(text).fields.followup_title ?? "").replace(/\s+/g, " ").trim() || UNTITLED;
+  return withFollowUp(withNote(text, `[x] ${done}: ${title}`), "", "");
+}
+
+/** Takes that line out again, and puts the next step back. */
+export function withUndone(text: string, done: string, title: string, due: string): string {
+  const { body } = parseNote(text);
+  const at = bullets(body, "notes").findIndex((line) => { const was = finishedNote(line); return was?.done === done && plain(was.title) === title; });
+  if (at < 0) throw new Error("That follow-up isn't in the notes");
+  const raw = bullets(body, "notes")[at]!;
+  const lines = body.split(/(?<=\n)/);
+  const heading = lines.findIndex((line) => line.trim().toLowerCase() === "## notes");
+  const gone = lines.findIndex((line, i) => i > heading && /^[-*] +(.+)$/.exec(line.trimEnd())?.[1]?.trim() === raw);
+  const after = lines.toSpliced(gone, 1).join("");
+  if (gone < 0 || JSON.stringify(bullets(after, "notes")) !== JSON.stringify(bullets(body, "notes").toSpliced(at, 1))) throw new Error("Could not undo safely");
+  return withFollowUp(text.slice(0, text.length - body.length) + after, finishedNote(raw)!.title, due);
 }
 
 /** Writes beside the note and swaps, so a crash or a sync never sees half of one. */
@@ -58,8 +76,12 @@ export function setFollowUp(path: string, title: string, due: string): Promise<v
   return replaceNote(path, (text) => withFollowUp(text, title, due));
 }
 
-export function setDone(path: string, done: string | undefined): Promise<void> {
-  return replaceNote(path, (text) => withLine(text, "followup_done", done));
+export function setDone(path: string, done: string): Promise<void> {
+  return replaceNote(path, (text) => withDone(text, done));
+}
+
+export function setUndone(path: string, done: string, title: string, due: string): Promise<void> {
+  return replaceNote(path, (text) => withUndone(text, done, title, due));
 }
 
 /** Keeps someone off Losing touch until a day, or puts them back. */

@@ -9,9 +9,9 @@ import { gzipSync } from "node:zlib";
 import { addDays, isDate, localToday } from "./dates.ts";
 import { isList } from "./lists.ts";
 import { isLook, lookCookie } from "./look.ts";
-import { addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setFollowUp, setList, setSnooze, setTalked } from "./write.ts";
-import { followUpsOf, type Notes, type Person, plain, readFollowUp, readLastConversation, readNotes } from "./notes.ts";
-import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpKey, followUpPage, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
+import { addItems, addNote, MAX_NOTE, MAX_TITLE, removeItem, setDone, setFollowUp, setList, setSnooze, setTalked, setUndone } from "./write.ts";
+import { followUpKey, followUpsOf, type Notes, plain,  readLastConversation, readNotes, rereadFollowUps } from "./notes.ts";
+import { addTraitPage, browsePage, cityPage, companyPage, datesPage, DAYS_AHEAD, type Draft, followUpPage, waitingKey, ignorePage, listPage, notFoundPage, peoplePage, personPage, SCRIPT_HASH, settingsPage, todayPage, traitPage } from "./pages.ts";
 import { smallPicture } from "./pictures.ts";
 import { losingTouch } from "./touch.ts";
 import { writeSampleNotes } from "./sample.ts";
@@ -58,24 +58,18 @@ export async function createApp(folder: string, today: () => string = localToday
   let readAt = Date.now();
   let reading = false;
   let edits = 0;
+  /** When each follow-up ticked off since HAL started was due, to keep its place and to undo it. */
+  const wasDue = new Map<string, string>();
   let writes: Promise<void> = Promise.resolve();
 
   /** Changes run one at a time, and each ends by gathering the follow-ups again. */
   const change = (work: () => Promise<void>): Promise<void> => {
     const result = writes.then(() => { edits++; return work(); }).finally(async () => {
       edits++;
-      notes.followUps = followUpsOf(notes.people.values());
+      notes.followUps = followUpsOf(notes.people.values(), wasDue);
     });
     writes = result.catch(() => {});
     return result;
-  };
-
-  /** Takes the next step from someone's note, as it is on disk now. */
-  const rereadFollowUp = async (person: Person) => {
-    const followUp = await readFollowUp(person);
-    if (followUp) person.followUp = followUp;
-    else delete person.followUp;
-    return followUp;
   };
 
   /** Answers come from memory at once; a stale copy is re-read in the background for next time. */
@@ -86,7 +80,7 @@ export async function createApp(folder: string, today: () => string = localToday
     readNotes(folder, today())
       .then((fresh) => {
         // If something was saved meanwhile, this copy may miss it, so leave it for next time.
-        if (edits === before) notes = fresh;
+        if (edits === before) notes = { ...fresh, followUps: followUpsOf(fresh.people.values(), wasDue) };
       })
       .catch((error: unknown) => console.error("Could not re-read the notes:", error))
       .finally(() => { reading = false; readAt = Date.now(); });
@@ -138,15 +132,15 @@ export async function createApp(folder: string, today: () => string = localToday
       if (problem) return send(request, response, 400, followUpPage(person, today(), view, { ...draft, problem }));
       let inTheWay = false;
       await change(async () => {
-        const waiting = await rereadFollowUp(person);
-        const open = waiting && !waiting.done ? waiting : undefined;
+        await rereadFollowUps(person);
+        const open = person.followUp;
         // A double tap sends the form twice; save it once.
         if (open?.due === due && open.title === plain(draft.title)) return;
         // Only the one that the form said it would replace may go.
-        inTheWay = open !== undefined && field("replaces") !== followUpKey(open);
+        inTheWay = open !== undefined && field("replaces") !== waitingKey(open);
         if (inTheWay) return;
         await setFollowUp(person.path, draft.title, due);
-        await rereadFollowUp(person);
+        await rereadFollowUps(person);
       });
       if (inTheWay) return send(request, response, 409, followUpPage(person, today(), view, draft));
       return goTo(`/person/${encodeURIComponent(person.slug)}`);
@@ -228,10 +222,17 @@ export async function createApp(folder: string, today: () => string = localToday
 
     const [, encoded, what] = /^\/person\/([^/]+)\/follow-up\/(done|undo)$/.exec(path) ?? [];
     const finishing = encoded ? notes.people.get(safeDecode(encoded)) : undefined;
-    if (!finishing?.followUp) return send(request, response, 404, notFoundPage(view));
+    if (!finishing) return send(request, response, 404, notFoundPage(view));
     await change(async () => {
-      await setDone(finishing.path, what === "done" ? today() : undefined);
-      await rereadFollowUp(finishing);
+      await rereadFollowUps(finishing);
+      const title = field("title"), open = finishing.followUp;
+      const finished = finishing.finished.find((f) => f.done === today() && f.title === title);
+      // The page may be older than the note, so only the one it showed is changed.
+      if (what === "done" && open?.title === title) {
+        wasDue.set(followUpKey(open), open.due);
+        await setDone(finishing.path, today());
+      } else if (what === "undo" && finished && !open) await setUndone(finishing.path, today(), title, wasDue.get(followUpKey(finished)) ?? today());
+      await rereadFollowUps(finishing);
     });
     goTo(from);
   };
