@@ -7,13 +7,16 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
 import { withDone, withFollowUp, withItem, withLine, withUndone, withList, withNote, withoutItem } from "../src/write.ts";
+import { fewestRows } from "../src/fill.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { listPage, todayPage } from "../src/pages.ts";
 import { writeSampleNotes } from "../src/sample.ts";
 import { nextLook } from "../src/look.ts";
 import { monthDay, occasions } from "../src/occasions.ts";
+import { obsidianUrl, vaultOf } from "../src/editor.ts";
 import { createApp } from "../src/server.ts";
+import { fileName, shareable, shareFile } from "../src/share.ts";
 import { pictureIn } from "../src/pictures.ts";
 import { demotion, losingTouch } from "../src/touch.ts";
 import { type Spot, trailTo } from "../src/trail.ts";
@@ -21,6 +24,7 @@ import { type Spot, trailTo } from "../src/trail.ts";
 const TODAY = "2026-12-31";
 let folder: string;
 let app: Server;
+const opened: string[] = [];
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "hal-test-"));
@@ -40,7 +44,7 @@ last_contact: 2026-01-01
 `);
   await writeFile(join(odd, "Broken.md"), "---\ntags: [person\nfirst_name: : x\n---\n");
   await writeFile(join(odd, "2026-12-30.md"), "---\ntags: [chat]\n---\nNot about anyone in particular.");
-  app = await createApp(folder, () => TODAY);
+  app = await createApp(folder, () => TODAY, (path) => { opened.push(path); });
   await new Promise<void>((resolve) => app.listen(0, "127.0.0.1", resolve));
 });
 after(async () => {
@@ -413,12 +417,15 @@ test("a note can be added from a person's page", async () => {
   const path = join(folder, "People", "walter-kowalski", "Walter Kowalski.md");
   const original = await readFile(path, "utf8");
   for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/walter-kowalski/notes", { note: " Likes <b>oak</b>\n# not a heading " })).headers.location, "/person/walter-kowalski");
-  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- Likes <b>oak</b> # not a heading\n`);
-  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak/);
+  assert.equal(await readFile(path, "utf8"), `${original.trimEnd()}\n\n## Notes\n\n- ${TODAY}: Likes <b>oak</b> # not a heading\n`);
+  assert.match((await get("/person/walter-kowalski")).body, /<li>Likes &#60;b&#62;oak.*?<span class="s">December 31, 2026</);
   await post("/person/walter-kowalski/notes", { note: "  " });
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x".repeat(1001) })).status, 413);
   assert.equal((await post("/person/walter-kowalski/notes", { note: "x" }, { origin: "http://evil.example" })).status, 403);
-  assert.equal((await readFile(path, "utf8")).match(/^- Likes/gm)?.length, 1);
+  assert.equal((await readFile(path, "utf8")).match(/^- .*Likes/gm)?.length, 1);
+  // A day you type yourself is kept.
+  await post("/person/walter-kowalski/notes", { note: "2026-12-24: Called about the boat" });
+  assert.match(await readFile(path, "utf8"), /## Notes\n\n- 2026-12-24: Called about the boat\n- 2026-12-31: Likes/);
 });
 
 test("finding someone: accents and punctuation don't matter, and names come before jobs", async () => {
@@ -515,16 +522,17 @@ test("settings: the colour, and what each page shows", async () => {
 
   const chosen = (sent: Record<string, string>, cookie = "") => post("/settings", sent, { cookie });
   const set = async (sent: Record<string, string>, cookie = "") => ((await chosen(sent, cookie)).headers["set-cookie"] as string[]).map((c) => c.split(";")[0]);
-  assert.deepEqual(await set({ accent: "blue" }, "hidden=skills"), ["accent=blue", "hidden=skills"]);
-  assert.deepEqual(await set({ hide: "week" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=week.skills"]);
-  assert.deepEqual(await set({ show: "skills" }, "hidden=skills"), ["accent=purple", "hidden="]);
-  for (const wrong of [{ accent: "pink" }, { hide: "constructor" }, {}]) assert.equal((await chosen(wrong as Record<string, string>)).status, 404);
+  assert.deepEqual(await set({ accent: "blue" }, "hidden=skills"), ["accent=blue", "hidden=skills", "editor=obsidian"]);
+  assert.deepEqual(await set({ hide: "week" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=week.skills", "editor=obsidian"]);
+  assert.deepEqual(await set({ show: "skills" }, "hidden=skills"), ["accent=purple", "hidden=", "editor=obsidian"]);
+  assert.deepEqual(await set({ editor: "app" }, "accent=rose; hidden=skills"), ["accent=rose", "hidden=skills", "editor=app"]);
+  for (const wrong of [{ accent: "pink" }, { hide: "constructor" }, { editor: "notepad" }, {}]) assert.equal((await chosen(wrong as Record<string, string>)).status, 404);
 
   const today = (await at("/")).body, person = (await at("/person/ingrid-solberg")).body;
   const parts: [string, string, RegExp][] = [
     ["/", "week", /<nav class="week"/], ["/", "touch", /<ul class="touch"/], ["/", "waiting", /<h2>Waiting on you/],
     ["/person/ingrid-solberg", "facts", /<div class="facts"/], ["/person/ingrid-solberg", "skills", /<h2>Skills/], ["/person/ingrid-solberg", "interests", /<h2>Interests/],
-    ["/person/ingrid-solberg", "notes", /<h2>Notes/], ["/person/ingrid-solberg", "work", /<h2>Work/], ["/person/ingrid-solberg", "contact", /<h2>Contact/],
+    ["/person/ingrid-solberg", "notes", /<h2>Notes/], ["/person/ingrid-solberg", "work", /<h2>Positions/], ["/person/ingrid-solberg", "contact", /<h2>Contact/],
   ];
   for (const [path, part, there] of parts) {
     assert.match(path === "/" ? today : person, there, part);
@@ -751,4 +759,171 @@ test("skills and interests: shared ones are links, and more can be added", async
 test("a long note opens in place", async () => {
   const page = (await get("/person/ingrid-solberg")).body;
   assert.match(page, /<li><details id="note-2"><summary><span>Worked with her[^<]*eleven\.<\/span><\/summary><\/details><\/li><li>Prefers a call/);
+});
+
+test("a note opens in Obsidian, or in this computer's own app", async () => {
+  const path = join(folder, "People", "fiona-obrien", "Fiona O'Brien.md");
+  const url = "/person/fiona-obrien";
+  assert.ok((await get(url)).body.includes(`<a class="open" href="obsidian://open?path=${encodeURIComponent(path).replace("'", "&#39;")}"`));
+  const app = (await get(url, { cookie: "editor=app" })).body;
+  assert.match(app, /action="\/person\/fiona-obrien\/open"><button class="open">Open file</);
+  assert.doesNotMatch(app, /obsidian:/);
+
+  assert.equal((await post(`${url}/open`, {})).headers.location, url);
+  assert.deepEqual(opened, [path]);
+  assert.equal((await post(`${url}/open`, {}, { origin: "http://evil.example" })).status, 403);
+  assert.equal((await post("/person/..%2Fx/open", {})).status, 404);
+  assert.equal(opened.length, 1);
+
+  // A phone gets the vault's name instead of a path on this computer.
+  assert.equal(vaultOf(join(folder, "People")), undefined);
+  const vault = await mkdtemp(join(tmpdir(), "My notes & more "));
+  await mkdir(join(vault, ".obsidian"));
+  await mkdir(join(vault, "People"));
+  assert.equal(vaultOf(join(vault, "People")), vault);
+  const away = new URL(obsidianUrl(join(vault, "People", "a b", "Zoë #1.md"), vault, false));
+  assert.deepEqual([...away.searchParams], [["vault", vault.slice(tmpdir().length + 1)], ["file", "People/a b/Zoë #1"]]);
+  assert.equal(obsidianUrl(path, undefined, false), "");
+  await rm(vault, { recursive: true });
+});
+
+test("sharing a person sends only what was ticked", async () => {
+  const url = "/person/fiona-obrien", file = (as: string, ...ids: string[]) => get(`${url}/share/file?as=${as}${ids.map((id) => `&with=${id}`).join("")}`);
+  const form = (await get(`${url}/share`)).body;
+  assert.match((await get(url)).body, /href="\/person\/fiona-obrien\/share"/);
+  assert.match(form, /value="vcf" autocomplete="off" checked/);
+  assert.equal(form.match(/type="radio"[^>]* checked/g)?.length, 1);
+  assert.match(form, /value="phone" autocomplete="off" checked/);
+  assert.match(form, /value="notes" autocomplete="off" >/);
+  assert.match(form, /value="followups" autocomplete="off" >/);
+
+  const bare = await file("txt");
+  assert.equal(bare.body, "Fiona O'Brien\n");
+  assert.match(String(bare.headers["content-disposition"]), /^attachment; filename="Fiona O'Brien.txt"; filename\*=UTF-8''Fiona%20O%27Brien.txt$/);
+  assert.equal(bare.headers["cache-control"], "no-store");
+
+  const text = (await file("txt", "phone", "skills", "nonsense")).body;
+  assert.match(text, /^Fiona O'Brien\n[\d-]+\n\nSkills\n- /);
+  assert.doesNotMatch(text, /Notes|Follow-ups|Email|Job/);
+  assert.match((await file("txt", "job", "birthday")).body, /^Fiona O'Brien\nProduct Manager, Monolith Telecom\nBirthday: /);
+// Markdown follows the template, and reads back as the same person.
+  const everything = ["job", "city", "phone", "email", "birthday", "skills", "interests", "work", "connections", "notes", "followups"];
+  const was = (await readNotes(folder, TODAY)).people.get("fiona-obrien")!;
+  const again = parsePerson((await file("md", ...everything)).body, "Fiona O'Brien.md")!;
+  const same = ({ name, first, slug, title, city, phone, email, birthday, skills, interests, notes, positions, followUp, finished }: typeof was) =>
+    ({ name, first, slug, title, city, phone, email, birthday, skills, interests, notes, positions, followUp, finished });
+  assert.deepEqual(same(again), same(was));
+  assert.deepEqual(again.links.map(({ name, role }) => [name, role]), was.links.map(({ name, role }) => [name, role]));
+  assert.deepEqual(again.tags, ["person"]);
+  assert.equal((await file("md", "email")).body, `---
+tags:
+  - person
+first_name: Fiona
+last_name: O'Brien
+aliases:
+  -
+slug: fiona-obrien
+birthday:
+title:
+skills:
+  -
+interests:
+  -
+organizations:
+  -
+url:
+email: fiona-obrien@example.com
+mobile:
+phone:
+x_id:
+linkedin_id:
+city:
+province:
+country:
+followup_title:
+followup_date:
+---
+
+# Fiona O'Brien
+
+## Bio
+
+>
+
+## References
+
+1.
+
+## Life Events
+
+-
+
+## People
+
+-
+
+## Positions
+
+-
+
+## Notes
+
+-
+`);
+
+  const card = (await file("vcf", "picture", "job", "email", "birthday", "interests")).body;
+  assert.match(card, /^BEGIN:VCARD\r\nVERSION:3.0\r\nN:O'Brien;Fiona;;;\r\nFN:Fiona O'Brien\r\n/);
+  assert.match(card, /\r\nEMAIL;TYPE=INTERNET:\S+\r\n/);
+  assert.match(card, /\r\nPHOTO;ENCODING=b;TYPE=JPEG:\/9j\//);
+  assert.match(card, /END:VCARD\r\n$/);
+  assert.doesNotMatch(card, /TEL|Notes/);
+  assert.ok(card.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+
+  assert.match((await file("pdf", "picture", "phone", "notes")).body, /^%PDF-/);
+  assert.equal((await file("exe")).status, 404);
+  assert.equal((await get("/person/nobody/share")).status, 404);
+});
+
+test("odd names and letters survive in a shared file", async () => {
+  const person = parsePerson(`---
+tags: [person]
+first_name: Zoë
+last_name: Łukasz-Nguyễn
+title: "Director; R&D, Europe"
+birthday: 03-09
+followup_title: Lunch
+followup_date: 2027-02-01
+---
+# Zoë
+## Notes
+- [x] 2026-12-31: Book coffee
+- ${"Długa notatka żółć ".repeat(12)}
+- Met 日本 👍
+`, "Zoë: a/b.md")!;
+  const all = new Set(shareable(person).map(({ id }) => id));
+  const card = String((await shareFile(person, "vcf", all)).data);
+  assert.ok(card.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
+  const whole = card.replace(/\r\n /g, "");
+  assert.match(whole, /\r\nN:Łukasz-Nguyễn;Zoë;;;\r\n/);
+  assert.match(whole, /\r\nTITLE:Director\\; R&D\\, Europe\r\n/);
+  assert.match(whole, /\r\nBDAY:--03-09\r\n/);
+  assert.match(whole, /Met 日本 👍/);
+  const notes = String((await shareFile(person, "txt", new Set(["notes"]))).data);
+  assert.doesNotMatch(notes, /Book coffee|Lunch/);
+  assert.match(String((await shareFile(person, "txt", new Set(["followups"]))).data), /- Lunch, due .*\n- Book coffee, done /);
+  assert.equal(fileName({ ...person, name: "A/B: C?" }, "pdf"), "A B C.pdf");
+  assert.match((await shareFile(person, "pdf", all)).data.toString("latin1"), /^%PDF-/);
+});
+
+test("skills are put in the order that takes the fewest rows", () => {
+  // Negotiation, Sales, Customer research, Data, Code review, Add: three rows as they come, two when rearranged.
+  assert.deepEqual(fewestRows([103, 53, 158, 50, 109, 47], 297, 6), [2, 4, 0, 1, 3, 5]);
+  // Nothing to gain, so nothing moves.
+  assert.deepEqual(fewestRows([60, 100, 47], 297, 6), [0, 1, 2]);
+  assert.deepEqual(fewestRows([250, 250, 100, 47], 297, 6), [0, 1, 2, 3]);
+  // Add is always last, and one that is wider than the row still gets a place.
+  const order = fewestRows([40, 200, 400, 90, 200, 90, 47], 297, 6);
+  assert.equal(order.at(-1), 6);
+  assert.deepEqual(order.toSorted((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(fewestRows([47], 297, 6), [0]);
 });
