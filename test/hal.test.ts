@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { addDays, agoText, daysBetween, dueText, isDate } from "../src/dates.ts";
-import { fileNameFor, withDate, withItem, withList, withNote } from "../src/write.ts";
+import { fileNameFor, withDate, withItem, withList, withNote, withoutItem } from "../src/write.ts";
 import { fold, rank } from "../src/find.ts";
 import { parseFollowUp, parseNote, parsePerson, plain, readNotes } from "../src/notes.ts";
 import { listPage, todayPage } from "../src/pages.ts";
@@ -450,7 +450,7 @@ test("a reminder can be put off, or someone moved down a list", async () => {
 });
 
 test("every page can change the look, and comes back to itself", async () => {
-  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up"]) {
+  for (const from of ["/", "/?day=1", "/people", "/person/fiona-obrien", "/person/fiona-obrien/follow-up", "/person/fiona-obrien/skills"]) {
     assert.match((await get(from)).body, /action="\/look"/, from);
     assert.equal((await post("/look", { look: "dark", from })).headers.location, from);
   }
@@ -484,7 +484,7 @@ test("a company page lists who is there now, then alumni", async () => {
 
 test("someone retired shows the company they retired from", async () => {
   assert.match((await get("/person/gareth-pugh")).body, /retired from <a class="company" href="\/company\/monolith-telecom">Monolith Telecom<\/a>/);
-  assert.match((await get("/interests/fishing")).body, /<span class="s">Retired from Monolith Telecom<\/span><span class="s detail">2011 to 2025<\/span>/);
+  assert.match((await get("/interests/fishing")).body, /<span class="s">Retired from Monolith Telecom<\/span><span class="s detail when">2011 to 2025<\/span>/);
   assert.match((await get("/company/monolith-telecom")).body, /Gareth Pugh<\/span><span class="s">Field Technician<\/span><span class="s">Retired<\/span>/);
   assert.match((await get("/people")).body, /Field Technician, retired from Monolith Telecom, St. John&#39;s/);
   assert.match((await get("/person/helene-gagnon")).body, /retired, <a class="company"/);
@@ -507,7 +507,7 @@ test("a city page lists the people there", async () => {
   assert.match(montreal.body, /<h1>Montréal<\/h1>/);
   assert.deepEqual(names(montreal.body), ["amara-diallo", "luc-tremblay"]);
   // The company, then the years, for "More details" to show.
-  assert.match(montreal.body, /Business Analyst<\/span><span class="s detail">Monolith Telecom<\/span><span class="s detail">2015 to now<\/span>/);
+  assert.match(montreal.body, /Business Analyst<\/span><span class="s detail">Monolith Telecom<\/span><span class="s detail when">2015 to now<\/span>/);
   // Arthur Bell lived in Ottawa too.
   assert.deepEqual(names((await get("/city/ottawa")).body), ["marguerite-chen", "priya-raman"]);
   assert.equal((await get("/city/nowhere")).status, 404);
@@ -589,6 +589,30 @@ test("adding a skill touches only that list, however it is written", () => {
   assert.throws(() => withItem("no frontmatter", "skills", "php"));
 });
 
+test("removing a skill changes nothing else in the note", () => {
+  const note = (fields: string, nl: string) => `---\n${fields}\n---\n# X\n- php\n`.replaceAll("\n", nl);
+  const cases: [string, string][] = [
+    ["skills:\n  - php # old\n  - sql\nslug: x", "skills:\n  - sql\nslug: x"],
+    ["slug: x\nskills:\n  - sql\n  - PHP", "slug: x\nskills:\n  - sql"],
+    ["skills:\n- php\nslug: x", "skills:\nslug: x"],
+    ["slug: x\nskills:\n  - php", "slug: x\nskills:"],
+    ["skills:\n  - php\n  - sql\n  - Php\ninterests:\n  - php", "skills:\n  - sql\ninterests:\n  - php"],
+    ["skills: [php, sql]\nslug: x", "skills: [sql]\nslug: x"],
+    ["skills: [sql, \"php\", css]", "skills: [sql, css]"],
+    ["skills: [sql, php]", "skills: [sql]"],
+    ["skills: [php, php, sql, php]", "skills: [sql]"],
+    ["skills: [php]", "skills: []"],
+    ["skills: sql, php, css", "skills: sql, css"],
+    ["skills: php, sql", "skills: sql"],
+    ["skills:\n  - optical-networks\n  - sql", "skills:\n  - optical-networks\n  - sql"],
+    ["slug: x", "slug: x"],
+    ["skills:\ninterests:\n  - php", "skills:\ninterests:\n  - php"],
+    ["skills: PHP\nslug: x", "skills: \nslug: x"],
+  ];
+  for (const [from, to] of cases) for (const nl of ["\n", "\r\n"]) assert.equal(withoutItem(note(from, nl), "skills", "php"), note(to, nl), from);
+  assert.throws(() => withoutItem("no frontmatter", "skills", "php"));
+});
+
 test("skills and interests: shared ones are links, and more can be added", async () => {
   const path = join(folder, "People", "ingrid-solberg", "Ingrid Solberg.md");
   const original = await readFile(path, "utf8");
@@ -606,6 +630,16 @@ test("skills and interests: shared ones are links, and more can be added", async
   for (const gone of ["/skills/sailing", "/skills/constructor", "/interests/%20"]) assert.equal((await get(gone)).status, 404, gone);
   assert.equal((await post("/look", { look: "dark", from: "/interests/sailing" })).headers.location, "/interests/sailing");
 
+  // The menu behind Add: everything in the notes, A to Z, and what she has already can't be picked.
+  assert.match(page, /href="\/person\/ingrid-solberg\/interests" data-lookup="add-interests"/);
+  const menu = (await get("/person/ingrid-solberg/interests")).body;
+  assert.deepEqual([...menu.matchAll(/<button class="remove" name="remove" value="([^"]+)" aria-label="Remove [^"]+"/g)].map((m) => m[1]).includes("sailing"), true);
+  assert.ok(menu.lastIndexOf('name="remove"') < menu.indexOf('name="name" value='), "her own come first");
+  const choices = [...menu.matchAll(/<button name="name" value="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(choices.includes("chess") && choices.includes("hockey") && !choices.includes("sailing"));
+  assert.deepEqual(choices, choices.toSorted());
+  assert.equal((await get("/person/nobody/interests")).status, 404);
+
   for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/ingrid-solberg/skills", { name: " Optical Networks, C++, PHP" })).headers.location, "/person/ingrid-solberg");
   await post("/person/ingrid-solberg/interests", { name: "Chess" });
   assert.equal(await readFile(path, "utf8"), original
@@ -615,6 +649,14 @@ test("skills and interests: shared ones are links, and more can be added", async
   assert.match(page, /<a href="\/skills\/optical-networks">Optical networks<\/a>/);
   assert.match((await get("/interests/chess")).body, /oluwaseun-adeyemi/);
   assert.equal((await get("/skills/c%2B%2B")).status, 200);
+  // The cross takes one out again, and nothing else.
+  const added = await readFile(path, "utf8");
+  for (let tap = 0; tap < 2; tap++) assert.equal((await post("/person/ingrid-solberg/skills", { remove: "optical-networks" })).headers.location, "/person/ingrid-solberg");
+  assert.equal(await readFile(path, "utf8"), added.replace("  - optical-networks\n", ""));
+  assert.doesNotMatch((await get("/person/ingrid-solberg")).body, /Optical networks/);
+  await post("/person/ingrid-solberg/skills", { name: "optical networks" });
+  await post("/person/ingrid-solberg/skills", { remove: "c++" });
+  await post("/person/ingrid-solberg/skills", { name: "c++" });
   assert.equal((await get("/skills/c")).status, 404);
   assert.equal((await post("/person/ingrid-solberg/skills", { name: "x".repeat(61) })).status, 413);
   await writeFile(path, original);

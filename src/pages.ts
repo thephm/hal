@@ -33,10 +33,6 @@ if (week && day) {
 addEventListener("click", (e) => {
   if (e.target.closest(".week a")) try { sessionStorage.week = $(".week").scrollLeft; } catch {}
 });
-addEventListener("click", (e) => {
-  const plus = e.target.closest(".plus summary")?.parentElement;
-  if (plus) setTimeout(() => { if (plus.open) plus.querySelector("input").focus(); });
-});
 addEventListener("submit", async (e) => {
   const form = e.target;
   if (!form.matches(".swap")) return;
@@ -55,15 +51,27 @@ addEventListener("submit", async (e) => {
       dispatchEvent(new Event("resize"));
       return $(".look button").focus({ preventScroll: true });
     }
+    if (e.submitter?.name === "remove") {
+      // The menu stays open, and a tap on the row puts it back.
+      const both = fresh.querySelectorAll(".traits");
+      document.querySelectorAll(".traits").forEach((old, i) => {
+        const now = both[i], more = now.querySelector("details");
+        if (more) more.open = !!old.querySelector("details[open]");
+        old.replaceWith(now);
+      });
+      return e.submitter.dispatchEvent(new Event("removed", { bubbles: true }));
+    }
     const at = places(), open = [...document.querySelectorAll("details[open]")].map((d) => d.id).concat(form.dataset.opens ?? []);
     fresh.querySelector(".crumbs")?.replaceWith($(".crumbs"));
     $("main").replaceWith(fresh.querySelector("main"));
     putBack(at);
     document.querySelectorAll("details").forEach((d) => { d.open = open.includes(d.id); });
-    // Ready for the next one.
-    if (form.dataset.opens) return $("[data-opens=" + form.dataset.opens + "] input").focus({ preventScroll: true });
     (form.closest("dialog") ? null : form.closest(".pick") ? $(".pick summary") : document.querySelectorAll(".swap button")[n])?.focus({ preventScroll: true });
-  } catch { form.submit(); }
+  } catch {
+    // Sending it the plain way leaves out which button was pressed.
+    if (e.submitter?.name) form.append(Object.assign(document.createElement("input"), { type: "hidden", name: e.submitter.name, value: e.submitter.value }));
+    form.submit();
+  }
 });
 }`;
 const SCRIPTS = `${SCRIPT}
@@ -276,25 +284,39 @@ ${more.length > 0 && html`<details class="more" id="more-notes"><summary>${more.
 }
 
 const TRAITS_SHOWN = 8;
-/** Enough to suggest as you type, most common first. */
-const MAX_SUGGESTED = 300;
 const traitUrl = (trait: Trait, name: string) => `/${trait}/${encodeURIComponent(traitKey(name))}`;
+
+const addText = (trait: Trait) => `Add ${trait === "skills" ? "a" : "an"} ${TRAITS[trait].one}`;
+const traitForm = (trait: Trait, person: Person): Html =>
+  html`<form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${addText(trait)}" placeholder="${addText(trait)}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" autofocus required><button>Save</button></form>`;
+
+/** Every skill or interest in the notes, A to Z, to add one to a person or remove one of theirs. The menu on their page reads its rows from here. */
+export function addTraitPage(trait: Trait, person: Person, notes: Notes, look: Look = "auto"): string {
+  const mine = new Set(person[trait].map(traitKey));
+  const byName = new Intl.Collator("en");
+  const all = [...countTraits(notes.people.values(), trait)].map(([key, { name }]) => ({ key, name, words: traitWords(name) })).sort((a, b) => byName.compare(a.words, b.words));
+  const title = addText(trait);
+  // Their own come first, so that one of them can be removed without looking through hundreds.
+  const rows = [...all.filter(({ key }) => mine.has(key)), ...all.filter(({ key }) => !mine.has(key))];
+  return page(title, look, html`${topLine(title, look, `${personUrl(person.slug)}/${trait}`, { pass: true, parent: person })}
+<h1>${title}</h1>${traitForm(trait, person)}
+<form method="post" action="${personUrl(person.slug)}/${trait}"><ul class="options">${rows.map(({ key, name, words }) => html`<li data-name="${fold(words)}">${mine.has(key) ? html`<span>${words}</span><button class="remove" name="remove" value="${key}" aria-label="Remove ${words}">${CROSS}</button>` : html`<button name="name" value="${name}">${words}</button>`}</li>`)}</ul></form>`, false);
+}
 
 /** A person's skills or interests. One that someone else has too is a link to everyone with it. */
 function traitPanel(trait: Trait, person: Person, notes: Notes): Html {
-  const { title, one } = TRAITS[trait];
+  const { title } = TRAITS[trait];
   const names = person[trait].filter(traitKey);
   const all = countTraits([...notes.people.values()].filter((p) => p.slug !== person.slug && !hasDied(p)), trait);
-  const mine = new Set(names.map(traitKey));
-  const suggested = [...all].filter(([key]) => !mine.has(key)).sort((a, b) => b[1].count - a[1].count).slice(0, MAX_SUGGESTED);
   // One or two left over aren't worth a tap.
   const long = names.length > TRAITS_SHOWN + 2;
-  const add = `Add ${trait === "skills" ? "a" : "an"} ${one}`;
+  const add = addText(trait);
   return html`<section class="panel traits"><h2>${title}</h2>
 <ul class="${long && "long"}">${names.map((name) => html`<li>${all.has(traitKey(name)) ? html`<a href="${traitUrl(trait, name)}">${traitWords(name)}</a>` : html`<span>${traitWords(name)}</span>`}</li>`)}
-<li class="new"><details class="plus" id="add-${trait}"><summary aria-label="${add}">Add</summary><form class="swap add" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><input name="name" aria-label="${add}" placeholder="${add}" maxlength="${MAX_TRAIT}" autocomplete="off" autocapitalize="off" required><button>Save</button></form>
-<div class="hints" aria-live="polite"></div><datalist>${suggested.map(([, { name }]) => html`<option value="${name.replace(/-/g, " ")}">`)}</datalist></details></li></ul>
-${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>`;
+<li class="new"><a href="${personUrl(person.slug)}/${trait}" data-lookup="add-${trait}" aria-label="${add}">Add</a></li></ul>
+${long && html`<details class="more" id="more-${trait}"><summary><span>Show all ${names.length}</span><span>Show fewer</span></summary></details>`}</section>
+<dialog class="side lookup" id="add-${trait}" aria-label="${add}"><div><button class="close" aria-label="Close">${CROSS}</button>${traitForm(trait, person)}
+<form class="swap" method="post" action="${personUrl(person.slug)}/${trait}" data-opens="more-${trait}"><ul class="options"></ul><p class="empty" hidden>Nobody has that yet. Save adds it.</p></form></div></dialog>`;
 }
 
 function dayText(date: string): string {
@@ -382,7 +404,7 @@ const everyone = (notes: Notes): Person[] => {
 };
 /** A card for one person. The company and the years of `job` show once "More details" is ticked; what they retired from always shows. */
 const personCard = (person: Person, title = person.title, job: Partial<Position> | undefined = currentJob(person) ?? { when: retiredFrom(person)?.when }, retired = retiredFrom(person) && workText(person)): Html =>
-  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[job?.company?.name ?? job?.where, job?.when].filter(Boolean).map((line) => html`<span class="s detail">${line!}</span>`)}</a></li>`;
+  html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${[title, ...(retired ? (retired[0]!.toUpperCase() + retired.slice(1)).split(/(?<=^Retired), /) : [])].filter(Boolean).map((line) => html`<span class="s">${line!}</span>`)}${[[job?.company?.name ?? job?.where], [job?.when, "when"]].map(([line, kind]) => line && html`<span class="s detail${kind && ` ${kind}`}">${line}</span>`)}</a></li>`;
 const DETAILS = html`<label class="details"><input type="checkbox" autocomplete="off">More details</label>`;
 const peoplePanel = (heading: string, people: Html[], none: string, details = people.length > 0): Html =>
   html`<section><div class="between"><h2>${heading} <span class="tag">${people.length}</span></h2>${details && DETAILS}</div>${people.length ? html`<ul class="cards">${people}</ul>` : html`<p class="empty">${none}</p>`}</section>`;
@@ -447,11 +469,11 @@ export function datesPage(kind: string, notes: Notes, today: string, look: Look 
     if (occasion.kind !== kind) return [];
     // The page's title already says which kind it is.
     const detail = occasionText(occasion).split(", ")[1] ?? "";
-    return html`<li><a class="row" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="grow"><span class="t">${person.name}</span><span class="s">${detail && detail[0]!.toUpperCase() + detail.slice(1)}</span></span><span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
+    return html`<li><a class="tile" href="${personUrl(person.slug)}">${face(person.name, person)}<span class="t">${person.name}</span>${detail && html`<span class="s">${detail[0]!.toUpperCase() + detail.slice(1)}</span>`}<span class="tag">${dueText(addDays(today, n), today)}</span></a></li>`;
   }));
   return page(title, look, html`${topLine(title, look, `/dates/${kind}`)}
 <h1>${title}</h1>
-<section class="panel">${rows.length ? html`<ul>${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}</section>`);
+${rows.length ? html`<ul class="cards">${rows}</ul>` : html`<p class="empty">None in your notes.</p>`}`);
 }
 
 export const browsePage = (look: Look = "auto"): string =>

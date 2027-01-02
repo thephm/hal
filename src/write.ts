@@ -1,12 +1,12 @@
 // The only code that writes to the notes folder: the files in Follow-ups, and in a
-// person's note the list tag, `snoozed_until`, `last_contact`, new `skills` and `interests`, and new lines under "## Notes".
+// person's note the list tag, `snoozed_until`, `last_contact`, added or removed `skills` and `interests`, and new lines under "## Notes".
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { isList } from "./lists.ts";
 import { bullets, many, parseNote } from "./notes.ts";
-import type { Trait } from "./traits.ts";
+import { type Trait, traitKey } from "./traits.ts";
 
 export const MAX_TITLE = 200;
 export const MAX_NOTE = 1000;
@@ -166,6 +166,50 @@ export function withItem(text: string, field: Trait, item: string): string {
 
 export function addItems(path: string, field: Trait, items: string[]): Promise<void> {
   return replaceNote(path, (text) => items.reduce((note, item) => withItem(note, field, item), text));
+}
+
+/** Takes one out of a list such as `skills`, in whatever spelling it has there, and leaves the rest of the note alone. */
+export function withoutItem(text: string, field: Trait, key: string): string {
+  const match = /^(\uFEFF?---\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) throw new Error("The note has no frontmatter");
+  const fields = match[2]!;
+  const options = { logLevel: "silent" } as const;
+  const before = parseDocument(fields, options);
+  const list = before.get(field, true);
+  const at = (node: unknown) => (node as { range: [number, number, number] }).range;
+  const gone = (item: unknown) => isScalar(item) && traitKey(String(item.value)) === key;
+  let after = fields;
+  const cut = (from: number, to: number, words = "") => { after = after.slice(0, from) + words + after.slice(to); };
+  if (isScalar(list) && list.value !== null) cut(at(list)[0], at(list)[1], String(list.value).split(",").filter((item) => traitKey(item) !== key).join(",").trim());
+  else if (isSeq(list)) {
+    // Last to first, so the earlier positions stay right.
+    for (let i = list.items.length - 1; i >= 0; i--) {
+      if (!gone(list.items[i])) continue;
+      const [start, end] = at(list.items[i]);
+      if (list.flow) {
+        const kept = list.items.slice(0, i).some((item) => !gone(item));
+        const next = list.items[i + 1];
+        if (kept) cut(at(list.items[i - 1])[1], end);
+        else cut(start, next ? at(next)[0] : end);
+      } else {
+        const line = after.lastIndexOf("\n", after.lastIndexOf("-", start - 1)) + 1;
+        const newline = after.indexOf("\n", end);
+        if (newline < 0) cut(line - (after[line - 2] === "\r" ? 2 : 1), after.length);
+        else cut(line, newline + 1);
+      }
+    }
+  }
+
+  // Read it back: that one must be the only thing that changed.
+  const was = before.toJS() as Record<string, unknown>;
+  const now = parseDocument(after, options).toJS() as Record<string, unknown>;
+  const left = many(was[field]).filter((item) => traitKey(item) !== key);
+  if (JSON.stringify({ ...was, [field]: left }) !== JSON.stringify({ ...now, [field]: many(now[field]) })) throw new Error(`Could not remove from ${field} safely`);
+  return text.slice(0, match[1]!.length) + after + text.slice(match[1]!.length + fields.length);
+}
+
+export function removeItem(path: string, field: Trait, key: string): Promise<void> {
+  return replaceNote(path, (text) => withoutItem(text, field, key));
 }
 
 /** Records that you were in touch, which also ends any wait for a reminder. */

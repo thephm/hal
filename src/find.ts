@@ -24,10 +24,10 @@ const rank = ${rank};
 const panel = document.querySelector(".finder");
 const filters = document.querySelector(".filters");
 const box = panel?.querySelector("input");
-const getPeople = async () => {
-  const answer = await fetch("/people");
+const getRows = async (url, rows) => {
+  const answer = await fetch(url);
   if (!answer.ok) throw 0;
-  return [...new DOMParser().parseFromString(await answer.text(), "text/html").querySelectorAll(".people li")];
+  return [...new DOMParser().parseFromString(await answer.text(), "text/html").querySelectorAll(rows)];
 };
 const filter = (form) => {
   const list = form.parentElement.querySelector(".people"), typed = fold(form.q.value);
@@ -47,38 +47,51 @@ const find = () => {
   box.focus();
   const list = panel.querySelector(".people");
   if (list.all) return filter(box.form);
-  loading ??= getPeople().then((all) => { list.all = all; filter(box.form); }, () => { location.href = "/people"; });
+  loading ??= getRows("/people", ".people li").then((all) => { list.all = all; filter(box.form); }, () => { location.href = "/people"; });
 };
 addEventListener("click", (e) => {
   if (panel && e.target.closest(".find")) { e.preventDefault(); e.stopImmediatePropagation(); find(); }
+  else if (e.target.closest("[data-lookup]")) { e.preventDefault(); e.stopImmediatePropagation(); lookUp(e.target.closest("[data-lookup]")); }
   else if (e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); panel.close(); filters.showModal(); }
   else if (e.target.matches(".side") || e.target.closest(".side a, .side .close")) e.target.closest(".side").close();
 });
-// What other people already have, offered for a skill or interest: the most common ones, then those that match what is typed. The browser's own menu for this can't be styled.
-const hint = (box) => {
-  const typed = fold(box.value.split(",").at(-1)), plus = box.closest(".plus");
-  const names = [...plus.querySelectorAll("option")].map((option) => option.value);
-  plus.querySelector(".hints").replaceChildren(...names.filter((name) => !typed || rank(fold(name), "", typed) === 0).slice(0, 6).map((name) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = name[0].toUpperCase() + name.slice(1);
-    button.onclick = () => { box.value = [...box.value.split(",").slice(0, -1), name].join(","); box.form.requestSubmit(); };
-    return button;
-  }));
-  // The phone's keyboard takes the bottom half, and a page can't always tell, so they move to the top half.
-  if (matchMedia("(pointer:coarse)").matches && plus.getBoundingClientRect().bottom > innerHeight * .45) plus.scrollIntoView();
+// "Add" opens a menu of every skill or interest in the notes, which typing narrows down.
+const narrow = (menu) => {
+  const list = menu.querySelector(".options"), typed = fold(menu.querySelector("input").value.split(",").at(-1));
+  if (!list.all) return;
+  const hits = list.all.filter((li) => rank(li.dataset.name, "", typed) === 0);
+  // What starts with the typed letters goes above what only has a later word that does.
+  list.replaceChildren(...hits.filter((li) => li.dataset.name.startsWith(typed)), ...hits.filter((li) => !li.dataset.name.startsWith(typed)));
+  menu.querySelector(".empty").hidden = hits.length > 0;
+  list.scrollTop = 0;
 };
-addEventListener("toggle", (e) => { if (e.target.matches?.(".plus[open]")) hint(e.target.querySelector("input")); }, true);
-// A tap anywhere else puts an empty box away again.
+const lookUp = (link) => {
+  const menu = document.getElementById(link.dataset.lookup), list = menu.querySelector(".options");
+  menu.querySelector("input").value = "";
+  menu.showModal();
+  if (list.all) narrow(menu);
+  if (list.all && !list.old) return;
+  getRows(link.getAttribute("href"), ".options li").then((all) => { list.all = all; list.old = false; narrow(menu); }, () => { location.href = link.href; });
+};
+addEventListener("removed", ({ target: cross }) => {
+  const row = cross.closest("li"), add = document.createElement("button");
+  add.name = "name";
+  add.value = cross.value;
+  add.textContent = row.textContent;
+  row.replaceChildren(add);
+  add.focus({ preventScroll: true });
+  // The next time it opens, the row is back in its place from A to Z.
+  row.parentElement.old = true;
+});
+// A tap anywhere else closes the menu of lists.
 addEventListener("click", (e) => {
   if (!e.target.isConnected) return;
   const pick = document.querySelector(".pick[open]");
   if (pick && !pick.contains(e.target)) pick.open = false;
-  for (const plus of document.querySelectorAll(".plus[open]")) if (!plus.contains(e.target) && !plus.querySelector("input").value.trim()) plus.open = false;
 });
 addEventListener("input", (e) => {
   if (e.target.form?.matches(".search")) filter(e.target.form);
-  else if (e.target.closest(".plus")) hint(e.target);
+  else if (e.target.closest(".lookup")) narrow(e.target.closest(".lookup"));
 });
 addEventListener("submit", (e) => {
   if (!e.target.matches(".search")) return;
@@ -103,8 +116,8 @@ addEventListener("touchend", (e) => {
   const { clientX, clientY } = e.changedTouches[0], x = clientX - from.x, y = clientY - from.y, slow = e.timeStamp - from.at > 700;
   from = undefined;
   if (slow || Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(y)) return;
-  const shown = [panel, filters].find((side) => side.open);
-  if (shown) { if (x > 0 === (shown === panel)) shown.close(); }
+  const shown = document.querySelector(".side[open]");
+  if (shown) { if (x > 0 === (shown !== filters)) shown.close(); }
   else if (x > 0) filters.showModal();
   else find();
 });
