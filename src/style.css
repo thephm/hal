@@ -48,7 +48,7 @@ a.grow{align-self:stretch;display:flex;flex-direction:column;justify-content:cen
 .find svg,.close svg,.remove svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 html{overscroll-behavior-x:none}
 .side{position:fixed;inset:0 0 0 auto;width:min(88vw,400px);max-width:none;height:100%;max-height:none;margin:0;border:0;padding:0;background:var(--ground);color:var(--ink);--shut:translateX(var(--away,100%))}
-.filters{inset:0 auto 0 0;--away:-100%}
+.filters{inset:0 auto 0 0;width:min(80vw,272px);--away:-100%}
 /* Panels glide in and out. The browser keeps a closing one on top until it is out of sight. */
 dialog{transform:var(--shut);transition:transform .2s cubic-bezier(.2,.7,.3,1),overlay .2s allow-discrete,display .2s allow-discrete}
 dialog[open]{transform:none}
@@ -211,8 +211,9 @@ summary::-webkit-details-marker{display:none}
 .pick [aria-pressed=true] span{font-weight:600}
 .pick form .s{margin-top:4px;padding:10px 8px 6px;border-top:1px solid var(--line)}
 .letters{display:flex;gap:6px;padding:8px 0}
-.letters a{flex:1 1 0}
-.letters a{display:flex;align-items:center;justify-content:center;min-height:44px;border:2px solid var(--list);border-radius:6px;font-size:19px;font-weight:700;color:var(--list)}
+/* Small boxes, each with a little more room around it to tap. */
+.letters a{position:relative;flex:0 1 32px;height:32px;display:flex;align-items:center;justify-content:center;border:2px solid var(--list);border-radius:6px;font-size:16px;font-weight:700;color:var(--list)}
+.letters a::after{content:"";position:absolute;inset:-8px -5px}
 /* From green to red. E is grey: there is no connection to judge yet. */
 .pick form{--list:light-dark(#626c75,#9aa3ab)}
 .alist{--list:light-dark(#08783a,#2fd47a)}.blist{--list:light-dark(#4f9300,#a8dc4e)}.clist{--list:light-dark(#e67300,#ffcb52)}.dlist{--list:light-dark(#d93c00,#ff9340)}.elist{--list:light-dark(#626c75,#9aa3ab)}.flist{--list:light-dark(#b0103a,#ff5d52)}
