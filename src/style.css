@@ -195,12 +195,15 @@ summary::-webkit-details-marker{display:none}
 .traits li{max-width:100%;overflow-wrap:anywhere}
 .traits li>:is(a,span),.plus summary{display:flex;align-items:center;min-height:36px;padding:3px 8px;border-radius:6px;background:var(--raised);font-weight:500}
 /* Shared with other people, so it opens a page of them. */
-.traits li>a{text-decoration:underline;text-decoration-color:var(--soft);text-decoration-thickness:1px;text-underline-offset:4px}
+.traits li>a{box-shadow:inset 0 0 0 1.5px var(--edge);transition:box-shadow .1s}
+.traits li>a:is(:active,:focus){box-shadow:inset 0 0 0 1.5px var(--blue)}
+@media(hover:hover){.traits li>a:hover{box-shadow:inset 0 0 0 1.5px var(--blue)}}
 /* The ones past the eighth wait for "Show all". */
 .traits .long li:nth-child(n+9):not(.new){display:none}
 .traits:has(.more[open]) li:nth-child(n+9){display:block}
 .traits .more[open] span:first-child,.traits .more:not([open]) span:last-child{display:none}
 .add button,.plus{--green:light-dark(#0a6b36,#7ccfa0);--tint:color-mix(in srgb,var(--green) 15%,var(--panel))}
+.plus{scroll-margin-top:64px}
 .plus summary{background:var(--tint);cursor:pointer;list-style:none;font-weight:600;color:var(--green)}
 /* The box takes the button's place, on a line of its own. */
 .traits .new:has([open]){flex:1 0 100%;padding-right:10px}

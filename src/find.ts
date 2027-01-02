@@ -54,18 +54,21 @@ addEventListener("click", (e) => {
   else if (e.target.closest("[data-filters]")) { e.preventDefault(); e.stopImmediatePropagation(); panel.close(); filters.showModal(); }
   else if (e.target.matches(".side") || e.target.closest(".side a, .side .close")) e.target.closest(".side").close();
 });
-// What other people already have, offered while typing a skill or interest. The browser's own menu for this can't be styled.
+// What other people already have, offered for a skill or interest: the most common ones, then those that match what is typed. The browser's own menu for this can't be styled.
 const hint = (box) => {
   const typed = fold(box.value.split(",").at(-1)), plus = box.closest(".plus");
-  const names = typed ? [...plus.querySelectorAll("option")].map((option) => option.value) : [];
-  plus.querySelector(".hints").replaceChildren(...names.filter((name) => rank(fold(name), "", typed) === 0).slice(0, 6).map((name) => {
+  const names = [...plus.querySelectorAll("option")].map((option) => option.value);
+  plus.querySelector(".hints").replaceChildren(...names.filter((name) => !typed || rank(fold(name), "", typed) === 0).slice(0, 6).map((name) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = name[0].toUpperCase() + name.slice(1);
     button.onclick = () => { box.value = [...box.value.split(",").slice(0, -1), name].join(","); box.form.requestSubmit(); };
     return button;
   }));
+  // The phone's keyboard takes the bottom half, and a page can't always tell, so they move to the top half.
+  if (matchMedia("(pointer:coarse)").matches && plus.getBoundingClientRect().bottom > innerHeight * .45) plus.scrollIntoView();
 };
+addEventListener("toggle", (e) => { if (e.target.matches?.(".plus[open]")) hint(e.target.querySelector("input")); }, true);
 // A tap anywhere else puts an empty box away again.
 addEventListener("click", (e) => {
   if (!e.target.isConnected) return;
