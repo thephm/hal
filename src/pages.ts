@@ -247,7 +247,7 @@ function listPicker(person: Person): Html {
   const current = LISTS.find((list) => person.tags.includes(list.tag));
   const row = (tag: string, letter: string, name: string, meaning: string) =>
     html`<button class="${tag}" name="list" value="${tag}" aria-pressed="${tag === (current?.tag ?? "") ? "true" : "false"}" aria-label="${name}"><b>${letter}</b><span>${meaning}</span></button>`;
-  return html`<details class="tile pick" id="lists"><summary class="${current?.tag ?? ""}" aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "None"}</span></summary>
+  return html`<details class="tile pick ${current && html`on ${current.tag}`}" id="lists"><summary aria-label="List: ${current?.letter ?? "none"}. Change it"><span class="s">List<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4l4-4"/></svg></span><span class="t">${current?.letter ?? "None"}</span></summary>
 <form class="swap" method="post" action="${personUrl(person.slug)}/list">${LISTS.map((list) => row(list.tag, list.letter, `${list.letter} list`, list.meaning))}${row("", "–", "No list", "Not on a list.")}
 <p class="s">Losing touch reminds you about the A list after ${LIMITS.alist!} days and the B list after ${LIMITS.blist!}.</p></form></details>`;
 }
